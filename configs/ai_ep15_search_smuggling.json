@@ -53,11 +53,11 @@
           "source_type": "frame_sequence",
           "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\frames\\frame_%04d.jpg",
           "start_frame": 74,
-          "x0": 240,
-          "y0": 1238,
-          "x1": 840,
-          "y1": 1388,
-          "feather": 6
+          "x0": 210,
+          "y0": 1232,
+          "x1": 870,
+          "y1": 1420,
+          "feather": 12
         }
       ]
     },
@@ -101,8 +101,9 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\frames\\frame_0358.jpg",
       "characters": ["byte"],
-      "motion_prompt": "Steady medium close-up behind the curved white-topped anchor desk, zero jump cuts, slow gentle push-in. Byte speaks urgently and crisply to camera with dark brown eyes unchanged, natural eye blinks, expressive mouth motion, and balanced bare-hand gestures emphasizing that more thinking did not help because it fired 26 searches instead of 3. Keep head, hair, and hands crisp and solid throughout all frames.",
-      "seed": 1505
+      "motion_prompt": "Steady medium close-up behind the curved white-topped anchor desk, zero jump cuts, locked tripod camera framing with zero zoom and constant subject scale from first frame to last frame. Byte speaks urgently and crisply to camera with dark brown eyes unchanged, natural eye blinks, expressive mouth motion, and balanced bare-hand gestures over the desk emphasizing that more thinking did not help because it fired 26 searches instead of 3. Keep head, bob hair, torso, hands, and desk steady and crisp throughout all frames.",
+      "extra_negative_prompt": "camera zoom, zoom in, dolly in, fast push-in, face growing larger, cropped hands, blurry foreground hand",
+      "seed": 1535
     },
     {
       "shot_id": "shot_06_wrong_average",
@@ -134,8 +135,9 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\frames\\frame_0526.jpg",
       "characters": ["byte"],
-      "motion_prompt": "Steady medium close-up behind the curved white-topped anchor desk, zero jump cuts, slow gentle push-in. Byte speaks with a sharp disapproving expression to camera, dark brown eyes unchanged, natural blinking, subtle head shake, and measured bare-hand gestures explaining that models lock onto a guess and then hunt for proof. Keep head, bob hair, and silhouette crisp and solid.",
-      "seed": 1507
+      "motion_prompt": "Steady medium close-up behind the curved white-topped anchor desk, zero jump cuts, locked tripod camera framing with zero zoom and constant subject scale from first frame to last frame. Byte speaks with a sharp disapproving expression to camera, dark brown eyes unchanged, natural blinking, subtle head shake, and measured bare-hand gestures resting above the desk explaining that models lock onto a guess and then hunt for proof. Keep head, bob hair, torso, hands, and white-topped anchor desk steady and fully framed throughout all frames.",
+      "extra_negative_prompt": "camera zoom, zoom in, dolly in, fast push-in, face growing larger, cropped hands, blurry foreground hand",
+      "seed": 1537
     },
     {
       "shot_id": "shot_08_fix_caveat",
@@ -177,11 +179,11 @@
           "source_type": "frame_sequence",
           "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\frames\\frame_%04d.jpg",
           "start_frame": 635,
-          "x0": 240,
-          "y0": 1238,
-          "x1": 840,
-          "y1": 1388,
-          "feather": 6
+          "x0": 210,
+          "y0": 1232,
+          "x1": 870,
+          "y1": 1420,
+          "feather": 12
         }
       ]
     }
