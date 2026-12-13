@@ -1,0 +1,237 @@
+"""Unit and FFmpeg integration tests for the generic video smoothing & overlay harness."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from harness.compositor import compose_project, probe_frame_count, run_ffmpeg
+from harness.graphics_cpu import prepare_graphics_assets, write_feathered_mask
+from harness.ingest import ingest_raw_video
+from harness.schema import (
+    OverlayRegion,
+    ProjectConfig,
+    ShotConfig,
+    load_project,
+    next_wan_frame_count,
+    validate_project,
+)
+from harness.smooth_gpu import write_wangp_queue
+
+
+class TestHarness(unittest.TestCase):
+    def test_next_wan_frame_count_rule(self) -> None:
+        self.assertEqual(next_wan_frame_count(10), 49)
+        self.assertEqual(next_wan_frame_count(49), 49)
+        self.assertEqual(next_wan_frame_count(50), 53)
+        self.assertEqual(next_wan_frame_count(72), 73)
+        self.assertEqual(next_wan_frame_count(81), 81)
+
+    def test_example_project_config_validates_schema(self) -> None:
+        example_cfg = Path(__file__).resolve().parent.parent / "configs" / "example_project.json"
+        cfg = load_project(example_cfg)
+        errors = validate_project(cfg, check_files=False)
+        self.assertEqual(errors, [])
+
+    def test_validate_project_catches_invalid_rules(self) -> None:
+        cfg = ProjectConfig(
+            project_id="bad-test",
+            output_dir=Path("outputs/bad"),
+            width=1080,
+            height=1920,
+            fps=24,
+            characters={"a": "char a"},
+            shots=[
+                ShotConfig(
+                    shot_id="s1",
+                    n_frames=60,
+                    mode="i2v",
+                    anchor_image=None,
+                    characters=["missing_char"],
+                    wan_video_length=62,  # violates 4k+1
+                    overlays=[
+                        OverlayRegion(
+                            name="oob",
+                            source_type="image",
+                            source_path="x.png",
+                            x0=0,
+                            y0=0,
+                            x1=2000,  # out of bounds
+                            y1=500,
+                            feather=4,
+                        )
+                    ],
+                )
+            ],
+        )
+        errors = validate_project(cfg, check_files=False)
+        joined = "\n".join(errors)
+        self.assertIn("unknown character", joined)
+        self.assertIn("4k+1", joined)
+        self.assertIn("requires anchor_image", joined)
+        self.assertIn("out of bounds", joined)
+
+    def test_feathered_mask_geometry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mask_path = Path(tmp) / "mask.png"
+            region = OverlayRegion(
+                name="card",
+                source_type="image",
+                source_path="unused.png",
+                x0=20,
+                y0=30,
+                x1=80,
+                y1=90,
+                feather=8,
+            )
+            write_feathered_mask(mask_path, width=120, height=160, region=region)
+            arr = np.array(Image.open(mask_path))
+            self.assertEqual(arr.shape, (160, 120))
+            self.assertEqual(int(arr[60, 50]), 255)  # center opaque
+            self.assertEqual(int(arr[5, 5]), 0)  # outside transparent
+            self.assertEqual(int(arr[150, 110]), 0)  # outside transparent
+            self.assertTrue(0 < int(arr[60, 16]) < 255)  # feathered left edge
+
+    def test_write_wangp_queue_filters_and_seeds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            anchor = tmp_dir / "anchor.png"
+            Image.new("RGB", (64, 64), (100, 150, 200)).save(anchor)
+            cfg = ProjectConfig(
+                project_id="qtest",
+                output_dir=tmp_dir / "out",
+                base_dir=tmp_dir,
+                style_bible="Stylized 3D.",
+                characters={"alice": "Black bob hair."},
+                shots=[
+                    ShotConfig(
+                        shot_id="s1_canon",
+                        n_frames=24,
+                        mode="canonical",
+                        canonical_source_type="image",
+                        canonical_source_path="anchor.png",
+                    ),
+                    ShotConfig(
+                        shot_id="s2_i2v",
+                        n_frames=48,
+                        mode="i2v",
+                        anchor_image="anchor.png",
+                        characters=["alice"],
+                        motion_prompt="Subtle nod.",
+                        seed=100,
+                    ),
+                    ShotConfig(
+                        shot_id="s3_i2v",
+                        n_frames=48,
+                        mode="i2v",
+                        anchor_image="anchor.png",
+                        characters=["alice"],
+                        motion_prompt="Hand wave.",
+                        seed=200,
+                    ),
+                ],
+            )
+            q_path = tmp_dir / "queue.json"
+            tasks = write_wangp_queue(cfg, q_path, shot_filter={"s3_i2v"}, seed_offset=25)
+            self.assertEqual(len(tasks), 1)
+            self.assertEqual(tasks[0]["output_filename"], "s3_i2v.mp4")
+            self.assertEqual(tasks[0]["seed"], 225)
+            self.assertEqual(tasks[0]["image_prompt_type"], "S")
+            self.assertIn("Black bob hair.", tasks[0]["prompt"])
+            self.assertEqual(len(json.loads(q_path.read_text(encoding="utf-8"))), 1)
+
+    def test_ingest_and_compose_end_to_end_with_ffmpeg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            raw_mp4 = tmp_dir / "raw_3d.mp4"
+            run_ffmpeg(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc=duration=2.0:size=320x480:rate=24",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(raw_mp4),
+                ]
+            )
+
+            ingest_out = tmp_dir / "ingested"
+            cfg_path = ingest_raw_video(
+                video_path=raw_mp4,
+                project_id="synth-test",
+                out_dir=ingest_out,
+                splits=[1.0],
+            )
+            cfg = load_project(cfg_path)
+            self.assertEqual(len(cfg.shots), 2)
+            self.assertEqual(validate_project(cfg, check_files=True), [])
+
+            # Add a feathered overlay to shot_02 and simulate rendered WanGP clips
+            overlay_png = tmp_dir / "card.png"
+            Image.new("RGB", (320, 480), (240, 240, 240)).save(overlay_png)
+            cfg.shots[0].mode = "canonical"
+            cfg.shots[0].canonical_source_type = "image"
+            cfg.shots[0].canonical_source_path = cfg.shots[0].anchor_image
+            cfg.shots[1].overlays = [
+                OverlayRegion(
+                    name="top_card",
+                    source_type="image",
+                    source_path=str(overlay_png),
+                    x0=20,
+                    y0=20,
+                    x1=300,
+                    y1=140,
+                    feather=6,
+                )
+            ]
+
+            shots_dir = ingest_out / "shots"
+            shots_dir.mkdir(parents=True, exist_ok=True)
+            fake_s2 = shots_dir / "2026_seed1002_shot_02.mp4"
+            run_ffmpeg(["ffmpeg", "-y", "-i", str(raw_mp4), "-c", "copy", str(fake_s2)])
+
+            mask_map = prepare_graphics_assets(cfg, ingest_out)
+            outputs = compose_project(cfg, shots_dir=shots_dir, work_dir=ingest_out, mask_map=mask_map)
+            self.assertTrue(outputs["clean"].exists())
+            total_expected = sum(s.n_frames for s in cfg.shots)
+            self.assertEqual(probe_frame_count(outputs["clean"]), total_expected)
+
+    def test_cli_plan_command(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            out_q = Path(tmp) / "example_q.json"
+            res = subprocess.run(
+                [
+                    r"F:\Wan2GP\env_uv\Scripts\python.exe",
+                    "-m",
+                    "harness.pipeline",
+                    "plan",
+                    "--config",
+                    str(repo_root / "configs" / "example_project.json"),
+                    "--no-file-check",
+                    "--out",
+                    str(out_q),
+                ],
+                check=False,
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+            )
+            # anchor_image doesn't exist for example_project.json, so verify CLI fails cleanly with FileNotFoundError
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("Anchor image not found", res.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
