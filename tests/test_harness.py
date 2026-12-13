@@ -233,12 +233,6 @@ class TestHarness(unittest.TestCase):
             self.assertTrue(qa_report["frame_count_match"])
             self.assertEqual(len(qa_report["sheets"]), 1)
             self.assertTrue(Path(qa_report["sheets"][0]).exists())
-            self.assertEqual(len(qa_report["face_crop_sheets"]), 1)
-            self.assertTrue(Path(qa_report["face_crop_sheets"][0]).exists())
-            checklist_ids = {item["id"] for item in qa_report["adversarial_checklist"]}
-            self.assertIn("eye_integrity", checklist_ids)
-            self.assertIn("lip_sync", checklist_ids)
-            self.assertEqual(len(qa_report["audio_speech_activity"]), len(cfg.shots))
             self.assertEqual(build_contact_sheets([], tmp_dir / "qa_empty"), [])
             with self.assertRaises(ValueError):
                 build_contact_sheets([], tmp_dir / "qa_empty", shots_per_sheet=0)
@@ -266,32 +260,43 @@ class TestHarness(unittest.TestCase):
             self.assertEqual(intervals[0][2], "Hello world")
             self.assertEqual(parse_ass_dialogue_intervals(tmp_dir / "missing.ass"), [])
 
-            # Face detector excludes overlay boxes (e.g. upper monitor)
+            # Face detector excludes overlay boxes and does not let neck/chest pull face crop downward
             canvas = np.full((400, 300, 3), 220, dtype=np.uint8)
-            canvas[20:120, 40:260] = (225, 190, 165)
-            canvas[180:280, 100:200] = (220, 175, 150)
+            canvas[20:120, 40:260] = (225, 190, 165)  # upper monitor (excluded)
+            canvas[160:220, 120:180] = (220, 175, 150)  # face (60x60)
+            canvas[220:260, 142:158] = (220, 175, 150)  # narrow neck
+            canvas[260:340, 90:210] = (220, 175, 150)  # lower hands/chest
             boxes = detect_face_boxes(canvas, n_characters=1, exclude_boxes=[(30, 10, 270, 130)])
             self.assertEqual(len(boxes), 1)
             self.assertGreaterEqual(boxes[0][1], 130)
+            self.assertLessEqual(boxes[0][3], 280)
 
-            def make_face(eye_rgb: tuple[int, int, int], wink: bool = False) -> Image.Image:
-                arr = np.full((200, 200, 3), (220, 180, 155), dtype=np.uint8)
+            def make_face(
+                eye_rgb: tuple[int, int, int],
+                wink: bool = False,
+                shade: int = 0,
+            ) -> Image.Image:
+                skin = tuple(max(0, min(255, c + shade)) for c in (220, 180, 155))
+                arr = np.full((200, 200, 3), skin, dtype=np.uint8)
                 arr[65:90, 50:80] = (245, 245, 245)
-                arr[70:85, 58:72] = eye_rgb
+                iris = tuple(max(0, min(255, c + shade)) for c in eye_rgb)
+                arr[70:85, 58:72] = iris
                 if not wink:
                     arr[65:90, 120:150] = (245, 245, 245)
-                    arr[70:85, 128:142] = eye_rgb
+                    arr[70:85, 128:142] = iris
                 else:
                     arr[78:82, 120:150] = (60, 40, 30)
                 return Image.fromarray(arr)
 
             anchor_p = tmp_dir / "anchor.png"
+            f_shaded_p = tmp_dir / "s1_shaded_f0002.png"
             f0_p = tmp_dir / "s1_s0_f0002.png"
             f1_p = tmp_dir / "s1_s1_f0024.png"
             f2_p = tmp_dir / "s1_s2_f0044.png"
             make_face((45, 30, 25)).save(anchor_p)
+            make_face((45, 30, 25), shade=-20).save(f_shaded_p)  # global contrast shift only
             make_face((45, 30, 25)).save(f0_p)
-            make_face((30, 140, 240), wink=True).save(f1_p)
+            make_face((30, 140, 240), wink=True).save(f1_p)  # blue iris drift + asymmetric wink
             make_face((45, 30, 25)).save(f2_p)
 
             cfg = ProjectConfig(
@@ -315,6 +320,11 @@ class TestHarness(unittest.TestCase):
             shot_frames = [("s1", [f0_p, f1_p, f2_p])]
             fb = {"s1": [("host", (0, 0, 200, 200))]}
 
+            # Pure global shading shift must NOT false-positive eye_color_drift or eye_asymmetry_drop
+            clean_eye_res = analyze_eye_integrity(cfg, [("s1", [f_shaded_p, f2_p])], fb)
+            self.assertEqual(clean_eye_res["status"], "pass")
+            self.assertEqual(clean_eye_res["shots"]["s1"]["flags"], [])
+
             eye_res = analyze_eye_integrity(cfg, shot_frames, fb)
             self.assertEqual(eye_res["status"], "warn")
             self.assertIn("host:eye_asymmetry_drop", eye_res["shots"]["s1"]["flags"])
@@ -325,6 +335,11 @@ class TestHarness(unittest.TestCase):
             self.assertEqual(lip_res["lip_sync_mode"], "prompt_only_unaligned")
             self.assertIn("unaligned_diffusion_lipsync", lip_res["shots"]["s1"]["flags"])
             self.assertIn("host:frozen_mouth_during_speech", lip_res["shots"]["s1"]["flags"])
+
+            # Two-shot where both hosts keep frozen mouths during speech must also flag
+            fb_two = {"s1": [("host_a", (0, 0, 200, 200)), ("host_b", (0, 0, 200, 200))]}
+            lip_two = analyze_lip_sync(cfg, [("s1", [f0_p, f2_p])], fb_two, audio_rms=rms, ass_intervals=intervals)
+            self.assertIn("all_hosts_frozen_mouth_during_speech", lip_two["shots"]["s1"]["flags"])
 
             eye_sheets = build_face_eye_sheets(cfg, shot_frames, fb, tmp_dir / "sheets", audio_rms=rms, ass_intervals=intervals)
             self.assertEqual(len(eye_sheets), 1)

@@ -60,6 +60,11 @@ Inspect `qa_report.json -> lip_sync` and the green `SPEAK` / amber `SILENT` badg
   - **Listening / silent host** in two-shots must keep their mouth gently closed while the co-host speaks—explicitly state `"listens with mouth gently closed"` in `motion_prompt` and reject ghost talking during silence (`mouth_moving_during_silence`).
 - **Explicit unaligned-mode reporting**: When rendering with prompt-only diffusion (`ti2v_2_2_fastwan`), `harness/qa.py` marks `lip_sync_mode: "prompt_only_unaligned"` and flags `unaligned_diffusion_lipsync` so reviewers never mistake prompt-driven mouth motion for true phoneme-locked lip-sync.
 
+### 6.3 Core Visual & Technical Gates (Mandatory Every Round)
+- **Camera & framing stability**: Reject runaway zoom-ins, clipped hands/desk edges, or late-clip temporal ghosting.
+- **Overlay & plaque seams**: Inspect 1:1 crops of feathered monitors and desk plaques to confirm zero double-edge seams or hair clipping.
+- **Exact frame count**: Confirm `frame_count_match: true` (`actual_frames == expected_frames`) in `qa_report.json`.
+
 ---
 
 ## 7. Audio-Driven Lip-Sync Investigation (6 GB VRAM + ~80 GB Free on `F:`)
@@ -77,13 +82,3 @@ Prompt-only Wan 2.2 TI2V 5B (`ti2v_2_2_fastwan`) animates plausible mouth motion
 3. **Lightweight Post-Pass Lip-Sync (Recommended Next Upgrade for 6 GB VRAM)**:
    - Run **MuseTalk 1.5** (~2 GB) or **LatentSync 1.6** (~3 GB) as a dedicated Track C post-pass *after* `ti2v_2_2_fastwan` 5B renders each speaking shot. Preserves 5B rendering speed and full-body/hand gestures while locking mouth pixels directly to `master_wav` per-shot audio slices within 6 GB VRAM.
    - *Status*: Not installed yet; tracked as a future harness Track C stage. Until integrated, enforce Section 6.2 speaking-vs-silent mouth-cue QA on every episode.
-
----
-
-## 6. Mandatory Adversarial QA Checklist (`harness/qa.py`)
-Run `python -m harness.qa --config <project.json> --video <final.mp4> --out-dir <qa_dir>` after every full render and inspect **both** the full-frame contact sheets and the magnified `*_face_*.png` eye/lip crop sheets before shipping:
-1. **Eye Integrity**: Check every sampled frame at 1:1 zoom for iris/pupil distortion, cross-eyed drift, eye-color shift, double-eyelid artifacts, or glasses morphing. Re-roll any affected shot with `--shots <shot_id> --seed-offset 20` and explicit `"symmetrical dark brown eyes, zero eye distortion"` prompts.
-2. **Lip-Sync Alignment**: Compare mouth articulation against `audio_speech_activity` in the QA report—speaking shots should show natural mouth movement during active speech and closed lips during silent pauses (and silent co-hosts must keep mouths closed). Note: 3-step `ti2v_2_2_fastwan` is prompt-driven rather than phoneme-locked; when exact phoneme lip-sync is required on close-ups, switch those shots to an audio-driven model such as WanGP's `i2v_2_2_multitalk`.
-3. **Camera & Framing Stability**: Reject runaway zoom-ins, clipped hands/desk edges, or late-clip temporal ghosting.
-4. **Overlay & Plaque Seams**: Inspect 1:1 crops of feathered monitors and desk plaques to confirm zero double-edge seams or hair clipping.
-5. **Exact Frame Count**: Confirm `frame_count_match: true` (`actual_frames == expected_frames`) in the QA report.

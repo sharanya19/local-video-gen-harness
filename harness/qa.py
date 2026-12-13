@@ -32,16 +32,16 @@ ADVERSARIAL_CHECKLIST: list[dict[str, str]] = [
     {
         "id": "eye_integrity",
         "check": (
-            "Inspect face_crop_sheets at 1:1 zoom for eye distortion, asymmetric pupils/irises, "
-            "eye-color drift, double-eyelid artifacts, or glasses morphing."
+            "Inspect eye_sheets (qa_sheet_eyes_XX.png) at 1:1 zoom against ANCHOR tiles for eye distortion, "
+            "asymmetric pupils/irises, eye-color drift, double-eyelid artifacts, or glasses morphing."
         ),
     },
     {
         "id": "lip_sync",
         "check": (
-            "Compare mouth shapes on face_crop_sheets against audio_speech_activity windows: "
-            "verify speaking host mouth articulates during active speech and stays closed during "
-            "silent pauses; flag shots needing audio-driven lip-sync (e.g. i2v_2_2_multitalk)."
+            "Compare mouth shapes on eye_sheets (SPEAK/SILENT badges) and lip_sync metrics against "
+            "audio_speech_activity windows: verify speaking host mouth articulates during active speech "
+            "and silent co-hosts keep mouths closed; note lip_sync_mode (prompt_only_unaligned vs audio_driven)."
         ),
     },
     {
@@ -450,12 +450,12 @@ def _find_uppermost_skin_box(
 
     run_start = int(active_rows[0])
     run_end = run_start
-    max_head_h = max(24, int(0.26 * h))
+    max_head_h = max(24, int(0.22 * h))
     for r_idx in active_rows[1:]:
-        if int(r_idx) - run_end <= max(6, int(0.02 * h)) and (int(r_idx) - run_start) <= max_head_h:
-            run_end = int(r_idx)
-        else:
+        ri = int(r_idx)
+        if ri - run_end > max(6, int(0.02 * h)) or (ri - run_start) > max_head_h:
             break
+        run_end = ri
 
     head_mask = np.zeros_like(mask)
     head_mask[run_start : run_end + 1, :] = mask[run_start : run_end + 1, :]
@@ -463,14 +463,19 @@ def _find_uppermost_skin_box(
     if len(hxs) < max(20, min_pixels // 2):
         hys, hxs = np.where(mask)
 
-    fx0 = int(np.percentile(hxs, 3)) + x0s
-    fx1 = int(np.percentile(hxs, 97)) + x0s
+    fx0 = int(np.percentile(hxs, 4)) + x0s
+    fx1 = int(np.percentile(hxs, 96)) + x0s
     fy0 = int(np.percentile(hys, 2)) + y0s
     fy1 = int(np.percentile(hys, 98)) + y0s
-    fw, fh = max(8, fx1 - fx0), max(8, fy1 - fy0)
+    fw = max(8, fx1 - fx0)
+    # Cap face height relative to face width so neck/chest/hands never pull the crop downward.
+    max_face_h = max(12, int(fw * 1.28))
+    if (fy1 - fy0) > max_face_h:
+        fy1 = fy0 + max_face_h
+    fh = max(8, fy1 - fy0)
     side = max(fw, fh)
     cx, cy = (fx0 + fx1) // 2, (fy0 + fy1) // 2
-    half = max(16, int(side * 0.72))
+    half = max(16, int(side * 0.65))
     bx0, by0 = max(0, cx - half), max(0, cy - half)
     bx1, by1 = min(w, cx + half), min(h, cy + half)
     if bx1 <= bx0 + 8 or by1 <= by0 + 8:
@@ -535,15 +540,15 @@ def _resolve_shot_face_boxes(
 
 def _crop_eye_band(face_rgb: np.ndarray) -> np.ndarray:
     fh, fw, _ = face_rgb.shape
-    y0, y1 = int(fh * 0.24), max(int(fh * 0.24) + 4, int(fh * 0.54))
-    x0, x1 = int(fw * 0.12), max(int(fw * 0.12) + 8, int(fw * 0.88))
+    y0, y1 = int(fh * 0.28), max(int(fh * 0.28) + 4, int(fh * 0.56))
+    x0, x1 = int(fw * 0.18), max(int(fw * 0.18) + 8, int(fw * 0.82))
     return face_rgb[y0:y1, x0:x1]
 
 
 def _crop_mouth_band(face_rgb: np.ndarray) -> np.ndarray:
     fh, fw, _ = face_rgb.shape
-    y0, y1 = int(fh * 0.62), max(int(fh * 0.62) + 4, int(fh * 0.90))
-    x0, x1 = int(fw * 0.24), max(int(fw * 0.24) + 8, int(fw * 0.76))
+    y0, y1 = int(fh * 0.58), max(int(fh * 0.58) + 4, int(fh * 0.84))
+    x0, x1 = int(fw * 0.28), max(int(fw * 0.28) + 8, int(fw * 0.72))
     return face_rgb[y0:y1, x0:x1]
 
 
@@ -566,18 +571,26 @@ def _eye_symmetry_score(eye_band: np.ndarray) -> float:
     return float(np.clip(np.sum(l_zero * r_zero) / denom, -1.0, 1.0))
 
 
-def _eye_dark_color_mean(eye_band: np.ndarray) -> np.ndarray:
+def _eye_dark_chroma_mean(eye_band: np.ndarray) -> np.ndarray:
+    """Mean luminance-centered RGB chroma of dark iris/pupil pixels (invariant to global brightness)."""
     rgb = eye_band.reshape(-1, 3).astype(np.float32)
     luma = 0.299 * rgb[:, 0] + 0.587 * rgb[:, 1] + 0.114 * rgb[:, 2]
-    cutoff = float(np.percentile(luma, 12))
+    cutoff = float(np.percentile(luma, 15))
     dark = rgb[luma <= cutoff]
-    return rgb.mean(axis=0) if len(dark) == 0 else dark.mean(axis=0)
+    if len(dark) == 0:
+        dark = rgb
+    mean_rgb = dark.mean(axis=0)
+    return mean_rgb - float(mean_rgb.mean())
 
 
 def _eye_cool_chroma_score(eye_band: np.ndarray) -> float:
-    """Mean top-5% cool-chroma excess (max(B, G) - R), sensitive to brown->blue/green iris drift."""
+    """Mean top-5% cool-chroma excess (max(B, G) - R) on non-background pixels (luma < 175)."""
     rgb = eye_band.reshape(-1, 3).astype(np.float32)
-    cool = np.maximum(rgb[:, 1], rgb[:, 2]) - rgb[:, 0]
+    luma = 0.299 * rgb[:, 0] + 0.587 * rgb[:, 1] + 0.114 * rgb[:, 2]
+    iris_candidates = rgb[(luma >= 20.0) & (luma <= 175.0)]
+    if len(iris_candidates) == 0:
+        return 0.0
+    cool = np.maximum(iris_candidates[:, 1], iris_candidates[:, 2]) - iris_candidates[:, 0]
     cutoff = float(np.percentile(cool, 95))
     top = cool[cool >= cutoff]
     return float(top.mean()) if len(top) > 0 else 0.0
@@ -638,7 +651,7 @@ def analyze_eye_integrity(
                 anchor_compared = False
 
             ref_sym = _eye_symmetry_score(ref_eye)
-            ref_color = _eye_dark_color_mean(ref_eye)
+            ref_chroma = _eye_dark_chroma_mean(ref_eye)
             ref_cool = _eye_cool_chroma_score(ref_eye)
             ref_sharp = max(1e-3, _eye_edge_energy(ref_eye))
 
@@ -647,9 +660,9 @@ def analyze_eye_integrity(
                     arr = np.array(im.convert("RGB"))
                 eye = _crop_eye_band(arr[y0:y1, x0:x1])
                 symmetries.append(_eye_symmetry_score(eye))
-                rgb_drift = float(np.linalg.norm(_eye_dark_color_mean(eye) - ref_color))
-                cool_drift = abs(_eye_cool_chroma_score(eye) - ref_cool)
-                drifts.append(max(rgb_drift, cool_drift))
+                chroma_drift = float(np.linalg.norm(_eye_dark_chroma_mean(eye) - ref_chroma))
+                cool_drift = max(0.0, _eye_cool_chroma_score(eye) - ref_cool)
+                drifts.append(max(chroma_drift, cool_drift))
                 sharp_ratios.append(_eye_edge_energy(eye) / ref_sharp)
 
             c_flags: list[str] = []
@@ -657,9 +670,9 @@ def analyze_eye_integrity(
             max_drift = float(max(drifts))
             min_sharp = float(min(sharp_ratios))
 
-            if min_sym < 0.50 or (ref_sym - min_sym) > 0.28:
+            if (ref_sym - min_sym) > 0.30 or (ref_sym >= 0.45 and min_sym < 0.25):
                 c_flags.append("eye_asymmetry_drop")
-            if max_drift > 38.0:
+            if max_drift > 32.0:
                 c_flags.append("eye_color_drift")
             if min_sharp < 0.55:
                 c_flags.append("eye_blur_or_smear")
@@ -706,7 +719,9 @@ def analyze_lip_sync(
     flagged_shots: list[str] = []
 
     for shot_id, paths in shot_frames:
-        shot = shot_by_id[shot_id]
+        shot = shot_by_id.get(shot_id)
+        if shot is None:
+            continue
         start_f = cursor
         end_f = cursor + shot.n_frames
         cursor = end_f
@@ -788,6 +803,14 @@ def analyze_lip_sync(
                 "audio_mouth_correlation": round(corr, 3) if corr is not None else None,
                 "flags": c_flags,
             }
+
+        if (
+            speaking_ratio >= 0.40
+            and len(char_boxes) >= 2
+            and char_metrics
+            and all(m["mean_mouth_motion_speaking"] < 3.5 for m in char_metrics.values())
+        ):
+            shot_flags.append("all_hosts_frozen_mouth_during_speech")
 
         status = "warn" if shot_flags else "pass"
         if shot_flags:
