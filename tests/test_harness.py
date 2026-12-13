@@ -207,6 +207,20 @@ class TestHarness(unittest.TestCase):
             total_expected = sum(s.n_frames for s in cfg.shots)
             self.assertEqual(probe_frame_count(outputs["clean"]), total_expected)
 
+            # Verify adversarial QA contact sheet extraction works end-to-end
+            from harness.qa import run_qa_audit
+
+            qa_report = run_qa_audit(cfg_path, outputs["clean"], tmp_dir / "qa_out", samples_per_shot=2)
+            self.assertEqual(qa_report["expected_frames"], total_expected)
+            self.assertEqual(len(qa_report["sheets"]), 1)
+            self.assertTrue(Path(qa_report["sheets"][0]).exists())
+
+    def test_ep14_project_config_validates_schema(self) -> None:
+        cfg_path = Path(__file__).resolve().parent.parent / "configs" / "ai_ep14_hiring_bias.json"
+        cfg = load_project(cfg_path)
+        self.assertEqual(validate_project(cfg, check_files=False), [])
+        self.assertEqual(sum(s.n_frames for s in cfg.shots), 678)
+
     def test_cli_plan_command(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as tmp:

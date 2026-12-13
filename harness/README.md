@@ -11,6 +11,7 @@ Config-driven, scalable Python package that turns any raw 3D video (or keyframe 
 - `[smooth_gpu.py:write_wangp_queue]` / `[smooth_gpu.py:run_wangp_queue]` — Track A (GPU): composes consistent `style_bible` + `characters` + `motion_prompt` tasks, skips `canonical` shots, supports `shot_filter` and `seed_offset` for surgical re-renders, redirects all caches to `F:\Wan2GP\.cache`, and executes `wgp.py --process`.
 - `[graphics_cpu.py:write_feathered_mask]` / `[graphics_cpu.py:prepare_graphics_assets]` — Track B (CPU): generates grayscale feathered alpha masks for arbitrary `[x0, y0, x1, y1, feather]` overlay boxes and stages caption files concurrently with Track A.
 - `[compositor.py:compose_project]` / `[compositor.py:probe_frame_count]` — Normalizes every shot to `width×height` @ `fps` (`libx264`, `yuv420p`), composites feathered overlays or `canonical` sources, asserts exact per-shot frame counts via `ffprobe`, muxes optional audio, and writes `<project_id>_clean.mp4` + optional `<project_id>_final.mp4`.
+- `[qa.py:run_qa_audit]` / `[qa.py:build_contact_sheets]` — Probes rendered video metadata via `ffprobe` and generates labeled per-shot start/mid/end contact sheets for adversarial visual QA loops.
 - `[pipeline.py:main]` — Unified CLI (`python -m harness.pipeline <ingest|plan|run|compose>`), overlapping Track A and Track B via `ThreadPoolExecutor(max_workers=2)`.
 
 ## Invariants

@@ -44,8 +44,8 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep14-ai-hiring-bias-audits-flip\\qa_gate1\\frame_0105.png",
       "characters": ["byte", "dev"],
-      "motion_prompt": "Medium standing two-shot on the open studio stage beneath the GLITCH & KNOW backdrop plaque. On the left, Byte speaks clearly to camera with a skeptical raised eyebrow, natural eye blinks, expressive mouth motion, and a measured single-hand gesture citing 40 resume bias papers. On the right, Dev stands attentively with a dry deadpan half-lidded expression and subtle nod. Slow gentle broadcast push-in, steady framing.",
-      "seed": 1402,
+      "motion_prompt": "Medium standing two-shot on the open studio stage beneath the GLITCH & KNOW backdrop plaque. On the left, Byte speaks clearly to camera with both dark brown eyes open and symmetrical, gentle natural blinking, expressive mouth motion, and a measured single-hand gesture citing 40 resume bias papers. On the right, Dev stands attentively with a dry deadpan expression and subtle nod. Slow gentle broadcast push-in, steady framing.",
+      "seed": 1422,
       "overlays": [
         {
           "name": "glitch_know_plaque",
@@ -146,8 +146,8 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep14-ai-hiring-bias-audits-flip\\qa_gate1\\frame_0485.png",
       "characters": ["dev"],
-      "motion_prompt": "Steady standing medium close-up on the open studio stage, zero jump cuts. Dev speaks calmly and skeptically to camera with a raised eyebrow, natural blinking, expressive mouth motion, and subtle bare-hand gestures noting the caveat that testers used newer AI models after old ones retired. Slow gentle push-in.",
-      "seed": 1407
+      "motion_prompt": "Steady standing medium close-up on the open studio stage, zero jump cuts. Dev maintains steady eye contact directly with camera, speaking calmly and skeptically with a slight eyebrow raise, natural blinking, expressive mouth motion, and relaxed subtle bare-hand gestures near chest height noting the caveat that testers used newer AI models after old ones retired. Slow gentle push-in.",
+      "seed": 1427
     },
     {
       "shot_id": "shot_08_predictable_steering",
