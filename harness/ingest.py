@@ -1,13 +1,42 @@
-"""Generic raw 3D video ingestion: split video into shots, extract anchor keyframes, emit project.json."""
+"""Generic raw 3D video ingestion: split video into shots, extract blink-free anchors, emit project.json."""
 
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
-from harness.schema import next_wan_frame_count
+from harness.qa import analyze_anchor_blink
+from harness.schema import _SAFE_ID_RE, next_wan_frame_count
+
+
+def _parse_float(value: object) -> float | None:
+    if value is None:
+        return None
+    try:
+        parsed = float(str(value).strip())
+    except ValueError:
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _parse_fps(raw_rate: str | None) -> int:
+    if not raw_rate:
+        return 24
+    if "/" in raw_rate:
+        num_s, den_s = raw_rate.split("/", 1)
+        try:
+            num, den = float(num_s), float(den_s)
+            if den > 0 and num > 0:
+                return max(1, round(num / den))
+        except ValueError:
+            return 24
+        return 24
+    parsed = _parse_float(raw_rate)
+    return max(1, round(parsed)) if parsed else 24
 
 
 def probe_video_info(video_path: Path) -> dict[str, float | int]:
@@ -20,7 +49,7 @@ def probe_video_info(video_path: Path) -> dict[str, float | int]:
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=width,height,r_frame_rate,nb_frames,duration",
+            "format=duration:stream=width,height,r_frame_rate,nb_frames,duration",
             "-of",
             "json",
             str(video_path),
@@ -32,17 +61,26 @@ def probe_video_info(video_path: Path) -> dict[str, float | int]:
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe failed for {video_path}: {res.stderr.strip()}")
     payload = json.loads(res.stdout)
-    stream = payload["streams"][0]
-    num, den = (int(x) for x in stream["r_frame_rate"].split("/"))
-    fps = round(num / den) if den else 24
-    duration = float(stream.get("duration", 0.0))
+    streams = payload.get("streams") or []
+    if not streams:
+        raise RuntimeError(f"No video stream found in {video_path}")
+    stream = streams[0]
+    fps = _parse_fps(stream.get("r_frame_rate"))
     nb_frames_raw = stream.get("nb_frames")
-    nb_frames = int(nb_frames_raw) if nb_frames_raw and str(nb_frames_raw).isdigit() else round(duration * fps)
+    nb_frames_parsed = (
+        int(nb_frames_raw) if nb_frames_raw is not None and str(nb_frames_raw).isdigit() else None
+    )
+    duration = (
+        _parse_float(stream.get("duration"))
+        or _parse_float((payload.get("format") or {}).get("duration"))
+        or ((nb_frames_parsed / fps) if nb_frames_parsed else 0.0)
+    )
+    nb_frames = nb_frames_parsed if nb_frames_parsed is not None else round(duration * fps)
     return {
         "width": int(stream["width"]),
         "height": int(stream["height"]),
         "fps": fps,
-        "duration": duration,
+        "duration": float(duration),
         "nb_frames": nb_frames,
     }
 
@@ -79,7 +117,7 @@ def extract_anchor_frame(video_path: Path, timestamp_sec: float, out_png: Path) 
             "ffmpeg",
             "-y",
             "-ss",
-            f"{timestamp_sec:.3f}",
+            f"{max(0.0, timestamp_sec):.3f}",
             "-i",
             str(video_path),
             "-frames:v",
@@ -90,8 +128,40 @@ def extract_anchor_frame(video_path: Path, timestamp_sec: float, out_png: Path) 
         capture_output=True,
         text=True,
     )
-    if res.returncode != 0:
+    if res.returncode != 0 or not out_png.exists():
         raise RuntimeError(f"Failed to extract anchor at {timestamp_sec}s: {res.stderr.strip()}")
+    return out_png
+
+
+def extract_best_anchor_frame(
+    video_path: Path,
+    start_sec: float,
+    end_sec: float,
+    out_png: Path,
+    avoid_blink: bool = True,
+) -> Path:
+    """Extract an anchor frame near start_sec, selecting the clearest open-eye candidate."""
+    shot_dur = max(0.0, end_sec - start_sec)
+    if not avoid_blink or shot_dur < 0.35:
+        return extract_anchor_frame(video_path, start_sec + min(0.05, shot_dur * 0.1), out_png)
+
+    offsets = [0.04, min(0.16, shot_dur * 0.3), min(0.28, shot_dur * 0.5)]
+    best_score = -1.0
+    best_path: Path | None = None
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        for idx, off in enumerate(offsets):
+            cand = tmp_dir / f"cand_{idx}.png"
+            extract_anchor_frame(video_path, start_sec + off, cand)
+            score = float(analyze_anchor_blink(cand)["min_openness_score"])
+            if score > best_score:
+                best_score = score
+                best_path = cand
+
+        out_png.parent.mkdir(parents=True, exist_ok=True)
+        assert best_path is not None
+        shutil.copy2(best_path, out_png)
     return out_png
 
 
@@ -102,8 +172,14 @@ def ingest_raw_video(
     splits: list[float] | None = None,
     scene_threshold: float = 0.35,
     style_bible: str = "Clean stylized 3D animation, natural human-like motion, smooth lighting.",
+    avoid_blink: bool = True,
 ) -> Path:
     """Split a raw 3D video into shots, extract anchor PNGs, and write a generic project.json."""
+    if not project_id.strip() or not _SAFE_ID_RE.match(project_id) or ".." in project_id:
+        raise ValueError(
+            f"project_id '{project_id}' contains unsafe path characters "
+            "(allowed: alphanumerics, '.', '_', '-')"
+        )
     resolved_video = video_path.resolve()
     if not resolved_video.exists():
         raise FileNotFoundError(f"Input video not found: {resolved_video}")
@@ -113,6 +189,8 @@ def ingest_raw_video(
     height = int(info["height"])
     fps = int(info["fps"])
     duration = float(info["duration"])
+    if duration <= 0.0:
+        raise ValueError(f"Input video has non-positive duration ({duration}s): {resolved_video}")
 
     if splits:
         boundaries = sorted({t for t in splits if 0.0 < t < duration})
@@ -131,7 +209,7 @@ def ingest_raw_video(
         n_frames = max(1, round((t1 - t0) * fps))
         shot_id = f"shot_{idx + 1:02d}"
         anchor_png = anchors_dir / f"{shot_id}_anchor.png"
-        extract_anchor_frame(resolved_video, t0 + min(0.05, (t1 - t0) * 0.1), anchor_png)
+        extract_best_anchor_frame(resolved_video, t0, t1, anchor_png, avoid_blink=avoid_blink)
         shots.append(
             {
                 "shot_id": shot_id,
@@ -156,6 +234,7 @@ def ingest_raw_video(
         "height": height,
         "fps": fps,
         "style_bible": style_bible,
+        "default_prompt_presets": ["locked_framing", "eye_integrity"],
         "characters": {},
         "wangp": {
             "model_type": "ti2v_2_2_fastwan",

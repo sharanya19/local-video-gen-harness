@@ -9,6 +9,7 @@ from pathlib import Path
 from harness.compositor import compose_project
 from harness.graphics_cpu import prepare_graphics_assets
 from harness.ingest import ingest_raw_video
+from harness.qa import run_qa_audit
 from harness.schema import load_project, validate_project
 from harness.smooth_gpu import run_wangp_queue, write_wangp_queue
 
@@ -22,6 +23,7 @@ def _cmd_ingest(args: argparse.Namespace) -> None:
         splits=splits,
         scene_threshold=args.scene_threshold,
         style_bible=args.style_bible,
+        avoid_blink=not args.no_avoid_blink,
     )
     print(f"Created generic project config: {out_cfg}")
 
@@ -84,6 +86,25 @@ def _cmd_compose(args: argparse.Namespace) -> None:
         print(f"Output [{key}]: {path}")
 
 
+def _cmd_qa(args: argparse.Namespace) -> None:
+    report = run_qa_audit(
+        config_path=Path(args.config),
+        video_path=Path(args.video),
+        out_dir=Path(args.out_dir),
+        samples_per_shot=args.samples,
+        prefix=args.prefix,
+        include_face_crops=not args.no_face_crops,
+    )
+    print(
+        f"QA audit complete: frame_count_match={report['frame_count_match']}, "
+        f"anchors={report['anchor_quality']['status']}, "
+        f"eyes={report['eye_integrity']['status']}, "
+        f"camera={report['camera_drift']['status']}, "
+        f"seams={report['overlay_seams']['status']}, "
+        f"lip_sync={report['lip_sync']['status']}"
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m harness.pipeline",
@@ -101,6 +122,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--style-bible",
         default="Clean stylized 3D animation, natural human-like motion, smooth lighting.",
         help="Global style prompt",
+    )
+    p_ingest.add_argument(
+        "--no-avoid-blink",
+        action="store_true",
+        help="Disable multi-candidate open-eye anchor selection",
     )
     p_ingest.set_defaults(func=_cmd_ingest)
 
@@ -125,6 +151,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_comp.add_argument("--config", required=True, help="Path to project.json")
     p_comp.add_argument("--shots-dir", default=None, help="Override directory containing rendered shots")
     p_comp.set_defaults(func=_cmd_compose)
+
+    p_qa = sub.add_parser("qa", help="Run adversarial QA audit (anchors, eyes, camera, seams, lip-sync)")
+    p_qa.add_argument("--config", required=True, help="Path to project.json")
+    p_qa.add_argument("--video", required=True, help="Path to rendered MP4 video")
+    p_qa.add_argument("--out-dir", required=True, help="Directory for QA contact sheets and qa_report.json")
+    p_qa.add_argument("--samples", type=int, default=6, help="Sampled frames per shot")
+    p_qa.add_argument("--prefix", default="qa_sheet", help="Contact sheet filename prefix")
+    p_qa.add_argument("--no-face-crops", action="store_true", help="Skip zoomed face/eye sheets")
+    p_qa.set_defaults(func=_cmd_qa)
 
     return parser
 

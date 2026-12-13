@@ -6,14 +6,12 @@
   "fps": 24,
   "style_bible": "Stylized 3D studio animation, soft natural daylight lighting, smooth camera framing, zero text distortion.",
   "negative_prompt": "blurry, distorted hands, extra fingers, deformed face, text, letters, watermark, held props, black bars, flicker",
+  "default_prompt_presets": ["locked_framing", "eye_integrity"],
   "characters": {
     "host_a": "Stylized 3D female host with jet-black bob haircut, dark brown eyes unchanged, no glasses, dark blazer, bare hands only.",
     "host_b": "Stylized 3D male co-host with short brown hair, rectangular amber glasses, subtle stubble, copper hoodie, bare hands only."
   },
   "wangp": {
-    "root": "F:\\Wan2GP",
-    "python_exe": "F:\\Wan2GP\\env_uv\\Scripts\\python.exe",
-    "cache_root": "F:\\Wan2GP\\.cache",
     "model_type": "ti2v_2_2_fastwan",
     "resolution": "480x832",
     "num_inference_steps": 3,
@@ -41,18 +39,15 @@
       "mode": "i2v",
       "anchor_image": "anchors/shot_02_anchor.png",
       "characters": ["host_a", "host_b"],
-      "motion_prompt": "Natural blinking, subtle head tilt, fluid expressive hand gestures while speaking, gentle broadcast push-in.",
+      "motion_prompt": "Natural blinking, subtle head tilt, fluid expressive hand gestures while speaking.",
+      "prompt_presets": ["active_speaker", "eyewear_lock"],
       "seed": 1002,
       "overlays": [
         {
           "name": "upper_monitor",
+          "preset": "upper_monitor",
           "source_type": "image",
-          "source_path": "assets/card_01.png",
-          "x0": 104,
-          "y0": 114,
-          "x1": 976,
-          "y1": 634,
-          "feather": 8
+          "source_path": "assets/card_01.png"
         }
       ]
     }

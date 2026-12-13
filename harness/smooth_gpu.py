@@ -7,11 +7,27 @@ import os
 import subprocess
 from pathlib import Path
 
-from harness.schema import ProjectConfig, ShotConfig
+from harness.schema import PROMPT_PRESETS, ProjectConfig, ShotConfig
+
+
+def _merged_prompt_presets(cfg: ProjectConfig, shot: ShotConfig) -> list[str]:
+    """Return deduplicated ordered preset names from project defaults and shot overrides."""
+    merged: list[str] = []
+    seen: set[str] = set()
+    for name in (*cfg.default_prompt_presets, *shot.prompt_presets):
+        if name not in PROMPT_PRESETS:
+            raise ValueError(
+                f"{shot.shot_id}: unknown prompt preset '{name}' "
+                f"(available: {sorted(PROMPT_PRESETS)})"
+            )
+        if name not in seen:
+            seen.add(name)
+            merged.append(name)
+    return merged
 
 
 def compose_prompt(cfg: ProjectConfig, shot: ShotConfig) -> str:
-    """Compose a consistent prompt from style_bible, referenced characters, and shot motion."""
+    """Compose a consistent prompt from style_bible, characters, motion_prompt, and presets."""
     parts: list[str] = []
     if cfg.style_bible.strip():
         parts.append(cfg.style_bible.strip())
@@ -21,14 +37,30 @@ def compose_prompt(cfg: ProjectConfig, shot: ShotConfig) -> str:
             parts.append(desc)
     if shot.motion_prompt.strip():
         parts.append(shot.motion_prompt.strip())
+    for preset in _merged_prompt_presets(cfg, shot):
+        pos = PROMPT_PRESETS[preset]["positive"].strip()
+        if pos and pos not in parts:
+            parts.append(pos)
     return " ".join(parts)
 
 
 def compose_negative_prompt(cfg: ProjectConfig, shot: ShotConfig) -> str:
-    parts = [cfg.negative_prompt.strip()]
-    if shot.extra_negative_prompt.strip():
-        parts.append(shot.extra_negative_prompt.strip())
-    return ", ".join(p for p in parts if p)
+    """Compose deduplicated negative prompt from project defaults, presets, and shot overrides."""
+    raw_chunks = [cfg.negative_prompt]
+    for preset in _merged_prompt_presets(cfg, shot):
+        raw_chunks.append(PROMPT_PRESETS[preset]["negative"])
+    raw_chunks.append(shot.extra_negative_prompt)
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for chunk in raw_chunks:
+        for token in chunk.split(","):
+            cleaned = token.strip()
+            key = cleaned.lower()
+            if cleaned and key not in seen:
+                seen.add(key)
+                deduped.append(cleaned)
+    return ", ".join(deduped)
 
 
 def build_wangp_task(
@@ -68,6 +100,12 @@ def write_wangp_queue(
     seed_offset: int = 0,
 ) -> list[dict]:
     """Write a WanGP CLI queue JSON for all non-canonical (or filtered) shots."""
+    if shot_filter is not None:
+        known_ids = {s.shot_id for s in cfg.shots}
+        unknown = sorted(shot_filter - known_ids)
+        if unknown:
+            raise ValueError(f"Unknown shot_id(s) in shot_filter: {unknown}")
+
     tasks: list[dict] = []
     for shot in cfg.shots:
         if shot.mode == "canonical":
@@ -82,7 +120,7 @@ def write_wangp_queue(
 
 
 def build_wangp_env(cfg: ProjectConfig) -> dict[str, str]:
-    """Build subprocess environment redirecting all AI caches onto F:\\Wan2GP\\.cache."""
+    """Build subprocess environment redirecting all AI caches onto cfg.wangp.cache_root."""
     cache = cfg.wangp.cache_root
     for sub in ("huggingface", "huggingface/hub", "torch", "triton", "gradio", "tmp", "uv"):
         (cache / sub).mkdir(parents=True, exist_ok=True)
@@ -109,6 +147,8 @@ def run_wangp_queue(
 ) -> None:
     """Execute a prepared WanGP queue via wgp.py --process."""
     wgp = cfg.wangp
+    if not queue_path.exists():
+        raise FileNotFoundError(f"WanGP queue file not found: {queue_path}")
     if not wgp.python_exe.exists():
         raise FileNotFoundError(f"WanGP Python not found: {wgp.python_exe}")
     entry = wgp.root / "wgp.py"

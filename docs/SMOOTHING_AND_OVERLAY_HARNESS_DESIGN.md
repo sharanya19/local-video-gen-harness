@@ -58,7 +58,7 @@ flowchart LR
 
 ### Stage 2 (Track A): Local WanGP Human-Like Smoothing Engine
 - **Two Smoothing Modes (configurable per shot)**:
-  1. **Keyframe-Anchored I2V (`image_prompt_type: "S"`)** — Best when the input is a static/semi-static 3D frame and you want Wan 2.2 to invent natural blinks, breathing, head tilt, and hand gestures (proven on `ai-ep13`: 3 steps, ~25–45s per shot on RTX 4050).
+  1. **Keyframe-Anchored I2V (`image_prompt_type: "S"`)** — Best when the input is a static/semi-static 3D frame and you want Wan 2.2 to invent natural blinks, breathing, head tilt, and hand gestures (3 steps, ~25–45s per shot on RTX 4050).
   2. **Video-to-Video / Control-Guided Smoothing (V2V)** — Best when the user provides a full 3D animated video whose camera move and blocking must be preserved, while diffusion smooths skin, cloth, hair, micro-expressions, and lighting.
 - **Hardware & Memory Guardrails**:
   - All caches and weights pinned to `F:\Wan2GP` (`HF_HOME`, `TORCH_HOME`, `TRITON_CACHE_DIR`, `TMP`, `TEMP`).
@@ -93,27 +93,33 @@ Before final assembly (and after assembly), the harness runs lightweight checks 
 
 ---
 
-## 4. Planned Directory Structure (Future Implementation)
+## 4. Directory Structure
 
-When moving from design to implementation inside `local-video-gen/`, the harness will cleanly separate concerns:
+Inside `local-video-gen/`, the harness cleanly separates concerns:
 
 ```text
 local-video-gen/
-├── README.md                              # EGM Root Blueprint (Hay)
+├── README.md                                  # EGM Root Blueprint (Hay)
+├── configs/
+│   └── example_project.json                   # Generic starter project manifest
 ├── docs/
-│   ├── RESOURCE_ANALYSIS_AND_SETUP.md     # Hardware & low-RAM operating guide
-│   └── SMOOTHING_AND_OVERLAY_HARNESS_DESIGN.md  # This design draft
-├── scripts/                               # Current prototype scripts (EGM Peanut)
+│   ├── CONSISTENCY_GUIDELINES.md              # Character, framing, overlay & QA rules
+│   ├── RESOURCE_ANALYSIS_AND_SETUP.md         # Hardware & low-RAM operating guide
+│   └── SMOOTHING_AND_OVERLAY_HARNESS_DESIGN.md # This architecture doc
+├── scripts/                                   # Local launcher (EGM Peanut)
 │   ├── README.md
-│   ├── launch_wangp.ps1
-│   ├── build_ep13_wangp_queue.py
-│   └── assemble_ep13_recreation.py
-└── (planned) harness/                     # Generalized multi-episode harness
-    ├── ingest.py                          # Raw 3D video splitter & timeline builder
-    ├── smooth_gpu.py                      # Track A: WanGP I2V/V2V runner + QA retries
-    ├── graphics_cpu.py                    # Track B: Overlapped RGBA cards, masks & captions
-    ├── compositor.py                      # Deterministic FFmpeg multi-layer compositor
-    └── pipeline.py                        # Orchestrator overlapping Track A & Track B
+│   └── launch_wangp.ps1
+├── harness/                                   # Generic multi-project harness (EGM Peanut)
+│   ├── README.md
+│   ├── schema.py                              # Project manifest schema, presets & validation
+│   ├── ingest.py                              # Raw 3D video splitter & blink-free anchor selector
+│   ├── smooth_gpu.py                          # Track A: WanGP I2V/T2V runner + prompt presets
+│   ├── graphics_cpu.py                        # Track B: Overlapped feathered masks & captions
+│   ├── compositor.py                          # Deterministic FFmpeg multi-layer compositor
+│   ├── qa.py                                  # Automated eye/lip/zoom/seam/blink QA & sheets
+│   └── pipeline.py                            # CLI orchestrator overlapping Track A & Track B
+└── tests/
+    └── test_harness.py                        # Unit & FFmpeg end-to-end integration tests
 ```
 
 ---

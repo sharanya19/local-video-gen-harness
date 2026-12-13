@@ -18,6 +18,11 @@ def write_feathered_mask(
     region: OverlayRegion,
 ) -> Path:
     """Create a grayscale alpha mask opaque inside [x0..x1, y0..y1] with linear edge feathering."""
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Mask dimensions must be positive (got {width}x{height})")
+    if region.feather < 0:
+        raise ValueError(f"Overlay feather must be >= 0 (got {region.feather})")
+
     xs = np.arange(width, dtype=np.float32)
     ys = np.arange(height, dtype=np.float32)
 
@@ -63,10 +68,11 @@ def prepare_graphics_assets(
 
     if cfg.audio.captions_file:
         src_cap = cfg.resolve_path(cfg.audio.captions_file)
-        if src_cap.exists():
-            dst_cap = work_dir / src_cap.name
-            if src_cap.resolve() != dst_cap.resolve():
-                shutil.copy2(src_cap, dst_cap)
+        if not src_cap.exists():
+            raise FileNotFoundError(f"Captions file not found: {src_cap}")
+        dst_cap = work_dir / src_cap.name
+        if src_cap.resolve() != dst_cap.resolve():
+            shutil.copy2(src_cap, dst_cap)
 
     print(
         f"[Track B / CPU] Prepared {sum(len(v) for v in mask_map.values())} feathered overlay mask(s) "

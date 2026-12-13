@@ -7,6 +7,11 @@ outputs/
 *.mp3
 *.flac
 
+# Episode-specific manifests & one-off scripts (keep repo generic)
+configs/ai_ep*.json
+configs/*_ep[0-9]*.json
+scripts/*_ep[0-9]*.py
+
 # Python & caches
 __pycache__/
 *.py[cod]

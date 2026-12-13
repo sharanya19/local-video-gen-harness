@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -48,15 +50,40 @@ def probe_frame_count(video_path: Path) -> int:
 
 
 def find_rendered_shot(shots_dir: Path, shot_id: str) -> Path:
-    """Return the newest .mp4 clip in shots_dir whose stem contains shot_id."""
-    candidates = sorted(
-        [p for p in shots_dir.glob("*.mp4") if shot_id in p.stem],
+    """Return the newest .mp4 clip in shots_dir matching shot_id (exact first, then timestamp/seed-prefixed)."""
+    escaped = re.escape(shot_id)
+    exact_re = re.compile(rf"^{escaped}(?:\(\d+\))?$")
+    prefixed_re = re.compile(rf"^(?:\d{{4}}[-_\w]*_|seed\d+_){escaped}(?:\(\d+\))?$")
+
+    mp4s = list(shots_dir.glob("*.mp4"))
+    exact = sorted(
+        [p for p in mp4s if exact_re.match(p.stem)],
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
-    if not candidates:
-        raise FileNotFoundError(f"No rendered clip found for {shot_id} in {shots_dir}")
-    return candidates[0]
+    if exact:
+        return exact[0]
+
+    prefixed = sorted(
+        [p for p in mp4s if prefixed_re.match(p.stem)],
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    if prefixed:
+        return prefixed[0]
+
+    raise FileNotFoundError(f"No rendered clip found for {shot_id} in {shots_dir}")
+
+
+def _escape_concat_path(path: Path) -> str:
+    return path.resolve().as_posix().replace("'", r"'\''")
+
+
+def _escape_ffmpeg_filter_filename(filename: str) -> str:
+    escaped = filename.replace("\\", r"\\")
+    for ch in (":", "'", "[", "]", ",", ";"):
+        escaped = escaped.replace(ch, f"\\{ch}")
+    return escaped
 
 
 def _input_args_for_source(
@@ -68,7 +95,16 @@ def _input_args_for_source(
 ) -> list[str]:
     resolved = cfg.resolve_path(source_path)
     if source_type == "image":
-        return ["-loop", "1", "-framerate", str(cfg.fps), "-t", f"{n_frames / cfg.fps:.4f}", "-i", str(resolved)]
+        return [
+            "-loop",
+            "1",
+            "-framerate",
+            str(cfg.fps),
+            "-t",
+            f"{n_frames / cfg.fps:.4f}",
+            "-i",
+            str(resolved),
+        ]
     if source_type == "frame_sequence":
         if start_frame is None:
             raise ValueError("frame_sequence source requires start_frame")
@@ -79,7 +115,10 @@ def _input_args_for_source(
 
 
 def _render_canonical_shot(cfg: ProjectConfig, shot: ShotConfig, dst: Path) -> None:
-    assert shot.canonical_source_type is not None and shot.canonical_source_path is not None
+    if shot.canonical_source_type is None or shot.canonical_source_path is None:
+        raise ValueError(
+            f"{shot.shot_id}: canonical shot requires canonical_source_type and canonical_source_path"
+        )
     in_args = _input_args_for_source(
         cfg,
         shot.canonical_source_type,
@@ -150,6 +189,11 @@ def _render_smoothed_shot(
     current_label = "base0"
 
     for ov_idx, ov in enumerate(shot.overlays):
+        if ov.name not in shot_masks:
+            raise KeyError(
+                f"{shot.shot_id}: missing pre-generated mask for overlay '{ov.name}' "
+                "(run prepare_graphics_assets first)"
+            )
         ov_args = _input_args_for_source(
             cfg,
             ov.source_type,
@@ -229,7 +273,7 @@ def compose_project(
         normalized_paths.append(dst)
 
     concat_list = out_dir / "concat_list.txt"
-    concat_lines = [f"file '{p.resolve().as_posix()}'" for p in normalized_paths]
+    concat_lines = [f"file '{_escape_concat_path(p)}'" for p in normalized_paths]
     concat_list.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
 
     video_only = out_dir / f"{cfg.project_id}_video_only.mp4"
@@ -289,9 +333,19 @@ def compose_project(
 
     outputs: dict[str, Path] = {"clean": clean_mp4}
     if cfg.audio.captions_file:
-        cap_name = cfg.resolve_path(cfg.audio.captions_file).name
+        src_cap = cfg.resolve_path(cfg.audio.captions_file)
+        if not src_cap.exists():
+            raise FileNotFoundError(f"Captions file not found: {src_cap}")
+        safe_slug = re.sub(r"[^A-Za-z0-9._-]", "_", cfg.project_id)
+        ext = src_cap.suffix.lower() or ".ass"
+        staged_cap = out_dir / f"{safe_slug}_captions{ext}"
+        if src_cap.resolve() != staged_cap.resolve():
+            shutil.copy2(src_cap, staged_cap)
+        cap_name = _escape_ffmpeg_filter_filename(staged_cap.name)
         final_mp4 = out_dir / f"{cfg.project_id}_final.mp4"
-        sub_filter = f"ass={cap_name}" if cap_name.lower().endswith(".ass") else f"subtitles={cap_name}"
+        sub_filter = (
+            f"ass={cap_name}" if ext == ".ass" else f"subtitles={cap_name}"
+        )
         run_ffmpeg(
             [
                 "ffmpeg",

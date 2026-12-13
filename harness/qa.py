@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw
 
+from harness.compositor import probe_frame_count
 from harness.schema import ProjectConfig, ShotConfig, load_project
 
 AUDIO_DRIVEN_MODEL_MARKERS = (
@@ -49,12 +50,24 @@ ADVERSARIAL_CHECKLIST: list[dict[str, str]] = [
         "check": "Verify hair style/color, wardrobe, and facial identity stay locked across all frames.",
     },
     {
+        "id": "anchor_blink_check",
+        "check": (
+            "Verify anchor_quality reports zero mid-blink/closed-eye anchor frames before I2V rendering "
+            "(mid-blink anchors cause closed-eye starts and iris tint artifacts)."
+        ),
+    },
+    {
         "id": "camera_and_framing",
-        "check": "Verify no runaway zoom-in, head ghosting, or clipped hands/desk edges.",
+        "check": (
+            "Verify camera_drift reports no runaway zoom-in, head ghosting, or clipped hands/desk edges; "
+            "apply prompt_presets=['locked_framing'] on any flagged shot."
+        ),
     },
     {
         "id": "text_and_overlay_seams",
-        "check": "Verify 1080p monitors/plaques are crisp with zero double-edge or feather seams.",
+        "check": (
+            "Verify overlay_seams passes and 1080p monitors/plaques are crisp with zero double-edge or feather seams."
+        ),
     },
 ]
 
@@ -88,6 +101,10 @@ def extract_shot_keyframes(
     samples_per_shot: int = 6,
 ) -> list[tuple[str, list[Path]]]:
     """Extract evenly spaced frames (start/mid/end) for every shot in cfg from video_path."""
+    if samples_per_shot < 1:
+        raise ValueError("samples_per_shot must be >= 1")
+    if cfg.fps <= 0:
+        raise ValueError(f"cfg.fps must be positive (got {cfg.fps})")
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = probe_video_metadata(video_path)
     duration = float(meta.get("format", {}).get("duration", 0.0) or 0.0)
@@ -147,13 +164,14 @@ def build_contact_sheets(
     """Assemble labeled multi-shot contact sheets (rows = shots, cols = sampled frames)."""
     if shots_per_sheet <= 0:
         raise ValueError("shots_per_sheet must be >= 1")
-    if not shot_frames:
+    valid_shots = [(sid, paths) for sid, paths in shot_frames if paths]
+    if not valid_shots:
         return []
     out_dir.mkdir(parents=True, exist_ok=True)
     sheet_paths: list[Path] = []
 
-    for sheet_idx in range(0, len(shot_frames), shots_per_sheet):
-        chunk = shot_frames[sheet_idx : sheet_idx + shots_per_sheet]
+    for sheet_idx in range(0, len(valid_shots), shots_per_sheet):
+        chunk = valid_shots[sheet_idx : sheet_idx + shots_per_sheet]
         cols = max(len(paths) for _, paths in chunk)
         rows = len(chunk)
 
@@ -196,14 +214,17 @@ def build_face_crop_sheets(
     """Assemble magnified face/eye/mouth crop contact sheets for eye-distortion and lip-sync review."""
     if shots_per_sheet <= 0:
         raise ValueError("shots_per_sheet must be >= 1")
-    if not shot_frames:
+    rx0, ry0, rx1, ry1 = crop_box
+    if not (0.0 <= rx0 < rx1 <= 1.0 and 0.0 <= ry0 < ry1 <= 1.0):
+        raise ValueError(f"crop_box must satisfy 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1 (got {crop_box})")
+    valid_shots = [(sid, paths) for sid, paths in shot_frames if paths]
+    if not valid_shots:
         return []
     out_dir.mkdir(parents=True, exist_ok=True)
     sheet_paths: list[Path] = []
-    rx0, ry0, rx1, ry1 = crop_box
 
-    for sheet_idx in range(0, len(shot_frames), shots_per_sheet):
-        chunk = shot_frames[sheet_idx : sheet_idx + shots_per_sheet]
+    for sheet_idx in range(0, len(valid_shots), shots_per_sheet):
+        chunk = valid_shots[sheet_idx : sheet_idx + shots_per_sheet]
         cols = max(len(paths) for _, paths in chunk)
         rows = len(chunk)
 
@@ -275,10 +296,13 @@ def analyze_shot_audio_activity(
             active_ratio = 0.0
         else:
             mean_rms = float(np.sqrt(np.mean(seg**2)))
-            n_wins = max(1, seg.size // win_samples)
-            trimmed = seg[: n_wins * win_samples].reshape(n_wins, win_samples)
-            win_rms = np.sqrt(np.mean(trimmed**2, axis=1))
-            active_ratio = float(np.mean(win_rms >= rms_threshold))
+            if seg.size < win_samples:
+                active_ratio = 1.0 if mean_rms >= rms_threshold else 0.0
+            else:
+                n_wins = seg.size // win_samples
+                trimmed = seg[: n_wins * win_samples].reshape(n_wins, win_samples)
+                win_rms = np.sqrt(np.mean(trimmed**2, axis=1))
+                active_ratio = float(np.mean(win_rms >= rms_threshold))
         report.append(
             {
                 "shot_id": shot.shot_id,
@@ -540,15 +564,23 @@ def _resolve_shot_face_boxes(
 
 def _crop_eye_band(face_rgb: np.ndarray) -> np.ndarray:
     fh, fw, _ = face_rgb.shape
-    y0, y1 = int(fh * 0.28), max(int(fh * 0.28) + 4, int(fh * 0.56))
-    x0, x1 = int(fw * 0.18), max(int(fw * 0.18) + 8, int(fw * 0.82))
+    if fh < 4 or fw < 4:
+        return face_rgb
+    y0 = min(fh - 2, int(fh * 0.28))
+    y1 = min(fh, max(y0 + 2, int(fh * 0.56)))
+    x0 = min(fw - 2, int(fw * 0.18))
+    x1 = min(fw, max(x0 + 2, int(fw * 0.82)))
     return face_rgb[y0:y1, x0:x1]
 
 
 def _crop_mouth_band(face_rgb: np.ndarray) -> np.ndarray:
     fh, fw, _ = face_rgb.shape
-    y0, y1 = int(fh * 0.58), max(int(fh * 0.58) + 4, int(fh * 0.84))
-    x0, x1 = int(fw * 0.28), max(int(fw * 0.28) + 8, int(fw * 0.72))
+    if fh < 4 or fw < 4:
+        return face_rgb
+    y0 = min(fh - 2, int(fh * 0.58))
+    y1 = min(fh, max(y0 + 2, int(fh * 0.84)))
+    x0 = min(fw - 2, int(fw * 0.28))
+    x1 = min(fw, max(x0 + 2, int(fw * 0.72)))
     return face_rgb[y0:y1, x0:x1]
 
 
@@ -936,6 +968,355 @@ def build_face_eye_sheets(
     return sheet_paths
 
 
+def analyze_anchor_blink(
+    image: Path | np.ndarray,
+    n_characters: int = 1,
+    exclude_boxes: list[tuple[int, int, int, int]] | None = None,
+    face_boxes: list[tuple[int, int, int, int]] | None = None,
+) -> dict[str, Any]:
+    """Detect mid-blink / closed-eye faces in a candidate I2V anchor image."""
+    if isinstance(image, Path):
+        with Image.open(image) as im:
+            arr = np.array(im.convert("RGB"))
+    else:
+        arr = image
+
+    boxes = (
+        face_boxes
+        if face_boxes is not None
+        else detect_face_boxes(arr, n_characters=n_characters, exclude_boxes=exclude_boxes)
+    )
+    faces_out: list[dict[str, Any]] = []
+    min_openness = 1.0
+    any_blink = False
+
+    for x0, y0, x1, y1 in boxes:
+        face_rgb = arr[y0:y1, x0:x1]
+        eye_band = _crop_eye_band(face_rgb)
+        if eye_band.size == 0:
+            faces_out.append(
+                {
+                    "bbox": [x0, y0, x1, y1],
+                    "sclera_ratio": 0.0,
+                    "dark_iris_ratio": 0.0,
+                    "vertical_contrast": 0.0,
+                    "openness_score": 0.0,
+                    "likely_blink": True,
+                }
+            )
+            min_openness = 0.0
+            any_blink = True
+            continue
+
+        face_f = face_rgb.astype(np.float32)
+        face_luma = 0.299 * face_f[..., 0] + 0.587 * face_f[..., 1] + 0.114 * face_f[..., 2]
+        skin_luma = float(np.median(face_luma))
+
+        eb_f = eye_band.astype(np.float32)
+        luma = 0.299 * eb_f[..., 0] + 0.587 * eb_f[..., 1] + 0.114 * eb_f[..., 2]
+        chroma_span = np.max(eb_f, axis=-1) - np.min(eb_f, axis=-1)
+
+        sclera_mask = (luma >= max(175.0, skin_luma + 10.0)) & (chroma_span <= 45.0)
+        sclera_ratio = float(np.mean(sclera_mask))
+
+        dark_iris_mask = luma <= min(95.0, skin_luma - 55.0)
+        dark_iris_ratio = float(np.mean(dark_iris_mask))
+
+        vert_contrast = float(np.abs(np.diff(luma, axis=0)).mean()) if luma.shape[0] >= 3 else 0.0
+
+        s_comp = min(1.0, sclera_ratio / 0.08)
+        d_comp = min(1.0, dark_iris_ratio / 0.04)
+        v_comp = min(1.0, vert_contrast / 12.0)
+        openness = 0.55 * s_comp + 0.25 * d_comp + 0.20 * v_comp
+        likely_blink = (sclera_ratio < 0.015) or (openness < 0.28)
+
+        min_openness = min(min_openness, openness)
+        any_blink = any_blink or likely_blink
+        faces_out.append(
+            {
+                "bbox": [x0, y0, x1, y1],
+                "sclera_ratio": round(sclera_ratio, 4),
+                "dark_iris_ratio": round(dark_iris_ratio, 4),
+                "vertical_contrast": round(vert_contrast, 2),
+                "openness_score": round(openness, 3),
+                "likely_blink": likely_blink,
+            }
+        )
+
+    return {
+        "status": "warn" if any_blink else "pass",
+        "likely_blink": any_blink,
+        "min_openness_score": round(min_openness, 3) if faces_out else 0.0,
+        "faces": faces_out,
+    }
+
+
+def audit_project_anchors(cfg: ProjectConfig) -> dict[str, Any]:
+    """Audit all I2V shot anchor images in a project for mid-blink / closed-eye frames."""
+    per_shot: dict[str, Any] = {}
+    flagged_shots: list[str] = []
+
+    for shot in cfg.shots:
+        if shot.mode != "i2v" or not shot.anchor_image:
+            continue
+        anchor_path = cfg.resolve_path(shot.anchor_image)
+        if not anchor_path.exists():
+            continue
+        n_chars = min(2, max(1, len(shot.characters)))
+        exclude_boxes = [(ov.x0, ov.y0, ov.x1, ov.y1) for ov in shot.overlays]
+        res = analyze_anchor_blink(anchor_path, n_characters=n_chars, exclude_boxes=exclude_boxes)
+        flags = ["anchor_possible_blink"] if res["likely_blink"] else []
+        if flags:
+            flagged_shots.append(shot.shot_id)
+        per_shot[shot.shot_id] = {
+            "anchor_image": str(anchor_path),
+            "status": "warn" if flags else "pass",
+            "flags": flags,
+            "min_openness_score": res["min_openness_score"],
+            "faces": res["faces"],
+        }
+
+    return {
+        "status": "warn" if flagged_shots else "pass",
+        "flagged_shots": flagged_shots,
+        "shots": per_shot,
+    }
+
+
+def _estimate_zoom_factor(
+    img0: Image.Image,
+    img1: Image.Image,
+    exclude_boxes: list[tuple[float, float, float, float]] | None = None,
+) -> float:
+    """Estimate center zoom-in scale factor (>= 1.0) from img0 to img1 via multi-scale crop match."""
+    target_w = 160
+    target_h = max(32, round(target_w * (img0.height / max(1, img0.width))))
+    g0 = img0.convert("L").resize((target_w, target_h), Image.Resampling.BILINEAR)
+    g1_arr = np.array(
+        img1.convert("L").resize((target_w, target_h), Image.Resampling.BILINEAR),
+        dtype=np.float32,
+    )
+    g0_base = np.array(g0, dtype=np.float32)
+
+    valid_mask = np.ones((target_h, target_w), dtype=bool)
+    if exclude_boxes:
+        for rx0, ry0, rx1, ry1 in exclude_boxes:
+            mx0 = max(0, int(rx0 * target_w))
+            my0 = max(0, int(ry0 * target_h))
+            mx1 = min(target_w, int(np.ceil(rx1 * target_w)))
+            my1 = min(target_h, int(np.ceil(ry1 * target_h)))
+            if mx1 > mx0 and my1 > my0:
+                valid_mask[my0:my1, mx0:mx1] = False
+        if float(np.mean(valid_mask)) < 0.15:
+            valid_mask[:] = True
+
+    base_err = float(np.mean(np.abs(g0_base - g1_arr)[valid_mask]))
+    if base_err < 1.5:
+        return 1.0
+
+    best_scale = 1.0
+    best_err = base_err
+    for scale in (1.06, 1.12, 1.18, 1.24, 1.32, 1.40, 1.50):
+        cw = max(16, round(target_w / scale))
+        ch = max(16, round(target_h / scale))
+        x0 = (target_w - cw) // 2
+        y0 = (target_h - ch) // 2
+        cropped = g0.crop((x0, y0, x0 + cw, y0 + ch)).resize(
+            (target_w, target_h), Image.Resampling.BILINEAR
+        )
+        err = float(np.mean(np.abs(np.array(cropped, dtype=np.float32) - g1_arr)[valid_mask]))
+        if err < best_err:
+            best_err = err
+            best_scale = scale
+
+    # Require a meaningful (>= 15%) error drop over static scale=1.0 to avoid motion false positives.
+    if best_scale > 1.0 and best_err <= base_err * 0.85:
+        return best_scale
+    return 1.0
+
+
+def analyze_camera_drift(
+    cfg: ProjectConfig,
+    shot_frames: list[tuple[str, list[Path]]],
+    zoom_threshold: float = 1.22,
+) -> dict[str, Any]:
+    """Detect runaway camera zoom-in drift across sampled frames of each non-canonical shot."""
+    shot_by_id = {s.shot_id: s for s in cfg.shots}
+    per_shot: dict[str, Any] = {}
+    flagged_shots: list[str] = []
+
+    for shot_id, paths in shot_frames:
+        shot = shot_by_id.get(shot_id)
+        if shot is None or shot.mode == "canonical" or len(paths) < 2:
+            continue
+
+        exclude_boxes = [
+            (
+                max(0.0, (ov.x0 - ov.feather) / max(1, cfg.width)),
+                max(0.0, (ov.y0 - ov.feather) / max(1, cfg.height)),
+                min(1.0, (ov.x1 + ov.feather) / max(1, cfg.width)),
+                min(1.0, (ov.y1 + ov.feather) / max(1, cfg.height)),
+            )
+            for ov in shot.overlays
+        ]
+
+        with Image.open(paths[0]) as im0:
+            im0_rgb = im0.convert("RGB")
+            check_indices = sorted({len(paths) // 2, len(paths) - 1})
+            zooms: list[float] = []
+            for idx in check_indices:
+                with Image.open(paths[idx]) as im_k:
+                    zooms.append(
+                        _estimate_zoom_factor(
+                            im0_rgb,
+                            im_k.convert("RGB"),
+                            exclude_boxes=exclude_boxes or None,
+                        )
+                    )
+
+        max_zoom = max(zooms) if zooms else 1.0
+        flags: list[str] = []
+        if max_zoom >= zoom_threshold:
+            flags.append("runaway_camera_zoom")
+            flagged_shots.append(shot_id)
+
+        entry: dict[str, Any] = {
+            "status": "warn" if flags else "pass",
+            "estimated_zoom_factor": round(max_zoom, 2),
+            "flags": flags,
+        }
+        if flags:
+            entry["recommendation"] = "Add 'locked_framing' to shot.prompt_presets"
+        per_shot[shot_id] = entry
+
+    return {
+        "status": "warn" if flagged_shots else "pass",
+        "zoom_threshold": zoom_threshold,
+        "flagged_shots": flagged_shots,
+        "shots": per_shot,
+    }
+
+
+def analyze_overlay_seams(
+    cfg: ProjectConfig,
+    shot_frames: list[tuple[str, list[Path]]],
+    seam_ratio_threshold: float = 2.6,
+) -> dict[str, Any]:
+    """Check feathered overlay borders for hard double-edge / bezel seam discontinuities."""
+    shot_by_id = {s.shot_id: s for s in cfg.shots}
+    per_shot: dict[str, Any] = {}
+    flagged_shots: list[str] = []
+
+    for shot_id, paths in shot_frames:
+        shot = shot_by_id.get(shot_id)
+        if shot is None or shot.mode == "canonical" or not shot.overlays or not paths:
+            continue
+
+        sample_indices = sorted({0, len(paths) // 2, len(paths) - 1})
+        ov_results: dict[str, Any] = {}
+        shot_flags: list[str] = []
+
+        for ov in shot.overlays:
+            max_ratio = 0.0
+            max_edge_grad = 0.0
+            offset = max(6, ov.feather + 4)
+
+            for idx in sample_indices:
+                with Image.open(paths[idx]) as im:
+                    rgb = im.convert("RGB")
+                    if rgb.size != (cfg.width, cfg.height):
+                        rgb = rgb.resize((cfg.width, cfg.height), Image.Resampling.BILINEAR)
+                    gray = np.array(rgb.convert("L"), dtype=np.float32)
+
+                h, w = gray.shape
+                # Horizontal edges (top y0, bottom y1)
+                for y_edge in (ov.y0, ov.y1):
+                    if y_edge - offset < 2 or y_edge + offset >= h - 2:
+                        continue
+                    xs0, xs1 = max(0, ov.x0 + 4), min(w, ov.x1 - 4)
+                    if xs1 <= xs0 + 8:
+                        continue
+                    seam_g = float(np.mean(np.abs(gray[y_edge + 1, xs0:xs1] - gray[y_edge - 1, xs0:xs1])))
+                    in_g = float(
+                        np.mean(
+                            np.abs(
+                                gray[y_edge + offset + 1, xs0:xs1] - gray[y_edge + offset - 1, xs0:xs1]
+                            )
+                        )
+                    )
+                    out_g = float(
+                        np.mean(
+                            np.abs(
+                                gray[y_edge - offset + 1, xs0:xs1] - gray[y_edge - offset - 1, xs0:xs1]
+                            )
+                        )
+                    )
+                    band_jump = float(
+                        np.mean(np.abs(gray[y_edge + offset, xs0:xs1] - gray[y_edge - offset, xs0:xs1]))
+                    )
+                    expected_ramp = (band_jump / float(ov.feather)) if ov.feather > 0 else 0.0
+                    ref_g = max(2.0, 0.5 * (in_g + out_g), expected_ramp)
+                    ratio = seam_g / ref_g
+                    max_ratio = max(max_ratio, ratio)
+                    max_edge_grad = max(max_edge_grad, seam_g)
+
+                # Vertical edges (left x0, right x1)
+                for x_edge in (ov.x0, ov.x1):
+                    if x_edge - offset < 2 or x_edge + offset >= w - 2:
+                        continue
+                    ys0, ys1 = max(0, ov.y0 + 4), min(h, ov.y1 - 4)
+                    if ys1 <= ys0 + 8:
+                        continue
+                    seam_g = float(np.mean(np.abs(gray[ys0:ys1, x_edge + 1] - gray[ys0:ys1, x_edge - 1])))
+                    in_g = float(
+                        np.mean(
+                            np.abs(
+                                gray[ys0:ys1, x_edge + offset + 1] - gray[ys0:ys1, x_edge + offset - 1]
+                            )
+                        )
+                    )
+                    out_g = float(
+                        np.mean(
+                            np.abs(
+                                gray[ys0:ys1, x_edge - offset + 1] - gray[ys0:ys1, x_edge - offset - 1]
+                            )
+                        )
+                    )
+                    band_jump = float(
+                        np.mean(np.abs(gray[ys0:ys1, x_edge + offset] - gray[ys0:ys1, x_edge - offset]))
+                    )
+                    expected_ramp = (band_jump / float(ov.feather)) if ov.feather > 0 else 0.0
+                    ref_g = max(2.0, 0.5 * (in_g + out_g), expected_ramp)
+                    ratio = seam_g / ref_g
+                    max_ratio = max(max_ratio, ratio)
+                    max_edge_grad = max(max_edge_grad, seam_g)
+
+            ov_flags: list[str] = []
+            if max_ratio >= seam_ratio_threshold and max_edge_grad >= 12.0:
+                ov_flags.append("overlay_seam_artifact")
+                shot_flags.append(f"{ov.name}:overlay_seam_artifact")
+            ov_results[ov.name] = {
+                "max_seam_ratio": round(max_ratio, 2),
+                "max_edge_gradient": round(max_edge_grad, 2),
+                "flags": ov_flags,
+            }
+
+        if shot_flags:
+            flagged_shots.append(shot_id)
+        per_shot[shot_id] = {
+            "status": "warn" if shot_flags else "pass",
+            "flags": shot_flags,
+            "overlays": ov_results,
+        }
+
+    return {
+        "status": "warn" if flagged_shots else "pass",
+        "seam_ratio_threshold": seam_ratio_threshold,
+        "flagged_shots": flagged_shots,
+        "shots": per_shot,
+    }
+
+
 def run_qa_audit(
     config_path: Path,
     video_path: Path,
@@ -950,7 +1331,13 @@ def run_qa_audit(
     expected_frames = sum(s.n_frames for s in cfg.shots)
     v_stream = next((s for s in meta.get("streams", []) if s.get("codec_type") == "video"), {})
     raw_nb = v_stream.get("nb_frames")
-    actual_frames = int(raw_nb) if isinstance(raw_nb, str) and raw_nb.isdigit() else None
+    if isinstance(raw_nb, str) and raw_nb.isdigit():
+        actual_frames: int | None = int(raw_nb)
+    else:
+        try:
+            actual_frames = probe_frame_count(video_path)
+        except RuntimeError:
+            actual_frames = None
     shot_frames = extract_shot_keyframes(cfg, video_path, out_dir / "frames", samples_per_shot=samples_per_shot)
     sheets = build_contact_sheets(shot_frames, out_dir, shots_per_sheet=3, prefix=prefix)
     face_sheets: list[Path] = []
@@ -1016,6 +1403,9 @@ def run_qa_audit(
 
     eye_integrity = analyze_eye_integrity(cfg, shot_frames, face_boxes_map)
     lip_sync = analyze_lip_sync(cfg, shot_frames, face_boxes_map, audio_rms, ass_intervals)
+    anchor_quality = audit_project_anchors(cfg)
+    camera_drift = analyze_camera_drift(cfg, shot_frames)
+    overlay_seams = analyze_overlay_seams(cfg, shot_frames)
 
     report: dict[str, Any] = {
         "video": str(video_path),
@@ -1028,8 +1418,11 @@ def run_qa_audit(
         "face_crop_sheets": [str(s) for s in face_sheets],
         "eye_sheets": [str(s) for s in eye_sheets],
         "audio_speech_activity": audio_activity,
+        "anchor_quality": anchor_quality,
         "eye_integrity": eye_integrity,
         "lip_sync": lip_sync,
+        "camera_drift": camera_drift,
+        "overlay_seams": overlay_seams,
         "adversarial_checklist": ADVERSARIAL_CHECKLIST,
     }
     (out_dir / "qa_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -7,6 +7,8 @@
 #>
 [CmdletBinding()]
 param(
+    [string]$WanGpRoot = $(if ($env:WANGP_ROOT) { $env:WANGP_ROOT } else { "F:\Wan2GP" }),
+
     [ValidateSet("0", "1", "2", "3", "3.5", "4", "4.5", "5")]
     [string]$Profile = "4",
 
@@ -26,10 +28,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$WanGpRoot = "F:\Wan2GP"
-$VenvPython = Join-Path $WanGpRoot "env_uv\Scripts\python.exe"
+$VenvPython = if ($env:WANGP_PYTHON) { $env:WANGP_PYTHON } else { Join-Path $WanGpRoot "env_uv\Scripts\python.exe" }
 $EntryScript = Join-Path $WanGpRoot "wgp.py"
-$CacheRoot = Join-Path $WanGpRoot ".cache"
+$CacheRoot = if ($env:WANGP_CACHE_ROOT) { $env:WANGP_CACHE_ROOT } else { Join-Path $WanGpRoot ".cache" }
 
 function Get-AvailableRamGB {
     $os = Get-CimInstance Win32_OperatingSystem
@@ -40,6 +41,7 @@ function Initialize-CacheDirectories {
     param([string]$Root)
     $dirs = @(
         (Join-Path $Root "huggingface"),
+        (Join-Path $Root "huggingface\hub"),
         (Join-Path $Root "torch"),
         (Join-Path $Root "triton"),
         (Join-Path $Root "gradio"),
