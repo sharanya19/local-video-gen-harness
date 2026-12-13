@@ -1,0 +1,183 @@
+{
+  "project_id": "ai-ep16-mozilla-firefox-146-bugs-short_local_gen",
+  "output_dir": "../outputs/ai-ep16-local-gen",
+  "width": 1080,
+  "height": 1920,
+  "fps": 24,
+  "style_bible": "Daylight editorial 3D newsroom studio behind a curved white-topped studio anchor desk with soft cool-grey architectural panels, clean Pixar/Blender EEVEE lighting, smooth 24fps animation, zero distortion, zero jump cuts.",
+  "negative_prompt": "blonde hair, yellow hair, ponytail, bun, hair color change, orange hoodie, green eyes, blue eyes, eye color change, distorted eyes, asymmetric eyes, cross-eyed, wall-eyed, bulging eyes, misaligned pupils, deformed irises, winking, squinting, morphing face, extra fingers, distorted hands, held props, tablet, phone, microphone, glasses on female anchor, blurry text, flickering, warping geometry, jump cut, black bars, double exposure, ghosting, translucent head, motion smear, low quality, artifacts",
+  "characters": {
+    "byte": "Stylized 3D animated female news anchor Byte behind the curved white-topped studio anchor desk, sleek chin-length jet-black side-parted bob hair, dark brown eyes unchanged, no glasses, dark navy blazer over pale yellow top with thin gold necklace, bare hands only, zero held props.",
+    "dev": "Stylized 3D animated male co-host Dev behind the curved white-topped studio anchor desk, styled dark brown hair swept up, rectangular amber glasses, subtle stubble, dark slate-blue obsidian hoodie with drawstrings, bare hands only, zero held props."
+  },
+  "wangp": {
+    "root": "F:\\Wan2GP",
+    "python_exe": "F:\\Wan2GP\\env_uv\\Scripts\\python.exe",
+    "cache_root": "F:\\Wan2GP\\.cache",
+    "model_type": "ti2v_2_2_fastwan",
+    "resolution": "480x832",
+    "num_inference_steps": 3,
+    "guidance_scale": 1.0,
+    "flow_shift": 3.0,
+    "profile": "4",
+    "max_reserved_ram_fraction": 0.25,
+    "offline": true,
+    "disable_xet": true
+  },
+  "audio": {
+    "master_wav": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\audio\\master_mix.wav",
+    "captions_file": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\audio\\captions.ass"
+  },
+  "shots": [
+    {
+      "shot_id": "shot_01_hook_firefox",
+      "n_frames": 99,
+      "mode": "canonical",
+      "canonical_source_type": "frame_sequence",
+      "canonical_source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\frames\\frame_%04d.jpg",
+      "canonical_start_frame": 1
+    },
+    {
+      "shot_id": "shot_02_three_weeks",
+      "n_frames": 92,
+      "wan_video_length": 93,
+      "mode": "i2v",
+      "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\qa_gate1\\frame_0145.png",
+      "characters": ["byte", "dev"],
+      "motion_prompt": "Medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk, locked tripod camera framing. On the right, Dev faces straight toward camera wearing prominent rectangular amber glasses visible on every frame, with both round dark brown eyes open, symmetrical, and clearly focused on camera (zero squinting, zero blue tint, zero eye distortion), actively talking with clearly opening and closing mouth movement on every phrase and a measured bare-hand gesture delivering the 3-week and 17 high-severity count. On the left, Byte listens attentively with mouth gently closed, both dark brown eyes open and symmetrical, gentle natural blinking, and a subtle nod. Steady anchor desk framing.",
+      "extra_negative_prompt": "missing glasses, no glasses on male co-host, glasses disappearing, glasses flickering, squinting eye, asymmetric eyes, distorted eyes behind glasses, closed eye wink, blue eyes, closed mouth on male co-host, head turned away, zoom in, dolly in",
+      "seed": 1602,
+      "overlays": [
+        {
+          "name": "glitch_know_plaque",
+          "source_type": "frame_sequence",
+          "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\frames\\frame_%04d.jpg",
+          "start_frame": 100,
+          "x0": 210,
+          "y0": 1232,
+          "x1": 870,
+          "y1": 1420,
+          "feather": 12
+        }
+      ]
+    },
+    {
+      "shot_id": "shot_03_isolated_vms",
+      "n_frames": 79,
+      "wan_video_length": 81,
+      "mode": "i2v",
+      "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\qa_gate1\\frame_0231.png",
+      "characters": ["byte"],
+      "motion_prompt": "Locked static tripod medium close-up behind the curved white-topped anchor desk, constant camera distance with zero zoom-in. Byte actively talks to camera with both round dark brown eyes open and symmetrical, natural occasional blinks, subtle head nod, clearly opening and closing mouth movement while speaking, and crisp bare-hand gestures kept cleanly above the desk explaining that Mozilla ran AI agents in locked test boxes with crash tools. Keep head, bob hair, and silhouette crisp and solid throughout all frames.",
+      "extra_negative_prompt": "closed mouth, silent lips, frozen mouth, distorted eyes, asymmetric eyes, squinting, blue eyes, zoom in, dolly in, camera pushing in, cropped hand, extreme close-up",
+      "seed": 1603
+    },
+    {
+      "shot_id": "shot_04_second_agent_gate",
+      "n_frames": 63,
+      "wan_video_length": 65,
+      "mode": "i2v",
+      "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\qa_gate1\\frame_0302.png",
+      "characters": ["dev"],
+      "motion_prompt": "Solo medium shot behind the curved white-topped anchor desk beneath the upper editorial news monitor, locked tripod framing. Dev wears prominent rectangular amber glasses with both round dark brown eyes symmetrical, steady, and clearly aligned straight at camera on every frame (zero eye warping or squinting), speaking urgently with clearly opening and closing mouth motion and emphatic bare-hand gestures explaining how a second AI checked that the first did not fake crashes. Keep the upper monitor steady.",
+      "extra_negative_prompt": "cross-eyed, distorted eyes behind glasses, asymmetric pupils, bulging eyes, blue eyes, squinting, closed mouth, zoom in, dolly in",
+      "seed": 1604,
+      "overlays": [
+        {
+          "name": "upper_monitor",
+          "source_type": "frame_sequence",
+          "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\frames\\frame_%04d.jpg",
+          "start_frame": 271,
+          "x0": 96,
+          "y0": 110,
+          "x1": 984,
+          "y1": 636,
+          "feather": 10
+        }
+      ]
+    },
+    {
+      "shot_id": "shot_05_variant_scan",
+      "n_frames": 90,
+      "wan_video_length": 93,
+      "mode": "i2v",
+      "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\frames\\frame_0378.jpg",
+      "characters": ["byte"],
+      "motion_prompt": "Locked static tripod medium close-up behind the curved white-topped anchor desk, constant camera distance with zero zoom-in. Byte actively talks to camera with both round dark brown eyes open and symmetrical, natural blinks, clearly opening and closing mouth movement while speaking, and measured bare-hand gestures kept cleanly above the desk explaining that checking old 2023 flaw patterns caught 14 new bugs. Keep head, bob hair, and silhouette crisp and solid throughout all frames.",
+      "extra_negative_prompt": "closed mouth, silent lips, frozen mouth, distorted eyes, asymmetric eyes, squinting, blue eyes, zoom in, dolly in, camera pushing in, cropped hand, extreme close-up",
+      "seed": 1605
+    },
+    {
+      "shot_id": "shot_06_eight_x",
+      "n_frames": 90,
+      "wan_video_length": 93,
+      "mode": "i2v",
+      "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\qa_gate1\\frame_0468.png",
+      "characters": ["dev"],
+      "motion_prompt": "Solo medium shot behind the curved white-topped anchor desk beneath the upper editorial news monitor, locked tripod framing. Dev wears prominent rectangular amber glasses with both round dark brown eyes symmetrical and clearly aligned straight at camera, speaking with skeptical eyebrow raise, natural open-close mouth motion, and expressive bare-hand gestures explaining that Mozilla now finds roughly 8x more bugs than in 2025. Keep the upper monitor steady.",
+      "extra_negative_prompt": "cross-eyed, distorted eyes behind glasses, asymmetric pupils, blue eyes, squinting, closed mouth, zoom in, dolly in",
+      "seed": 1606,
+      "overlays": [
+        {
+          "name": "upper_monitor",
+          "source_type": "frame_sequence",
+          "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\frames\\frame_%04d.jpg",
+          "start_frame": 424,
+          "x0": 96,
+          "y0": 110,
+          "x1": 984,
+          "y1": 636,
+          "feather": 10
+        }
+      ]
+    },
+    {
+      "shot_id": "shot_07_human_caveat",
+      "n_frames": 85,
+      "wan_video_length": 85,
+      "mode": "i2v",
+      "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\qa_gate1\\frame_0556.png",
+      "characters": ["byte"],
+      "motion_prompt": "Solo medium shot behind the curved white-topped anchor desk beneath the upper editorial news monitor, locked tripod framing. Byte faces straight toward camera with both round dark brown eyes open and symmetrical, natural blinks, clearly opening and closing mouth movement while speaking, and calm bare-hand gestures explaining that human engineers still have to check and write final fixes. Keep the upper monitor steady and bob hair crisp.",
+      "extra_negative_prompt": "closed mouth, silent lips, frozen mouth, distorted eyes, asymmetric eyes, squinting, blue eyes, zoom in, dolly in",
+      "seed": 1607,
+      "overlays": [
+        {
+          "name": "upper_monitor",
+          "source_type": "frame_sequence",
+          "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\frames\\frame_%04d.jpg",
+          "start_frame": 514,
+          "x0": 96,
+          "y0": 110,
+          "x1": 984,
+          "y1": 636,
+          "feather": 10
+        }
+      ]
+    },
+    {
+      "shot_id": "shot_08_punchline",
+      "n_frames": 68,
+      "wan_video_length": 69,
+      "mode": "i2v",
+      "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\qa_gate1\\frame_0632.png",
+      "characters": ["byte", "dev"],
+      "motion_prompt": "Final medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk, locked tripod camera framing. On the right, Dev faces straight toward camera wearing prominent rectangular amber glasses visible on every frame, with both round dark brown eyes open and symmetrical, delivering the closing punchline with active open-close mouth movement and a knowing bare-hand gesture. On the left, Byte listens with a deadpan half-lidded skeptical expression, symmetrical dark brown eyes, and mouth gently closed. Steady anchor desk framing.",
+      "extra_negative_prompt": "missing glasses, no glasses on male co-host, glasses disappearing, glasses flickering, squinting eye, asymmetric eyes, distorted eyes behind glasses, blue eyes, closed mouth on male co-host, head turned away, zoom in, dolly in",
+      "seed": 1608,
+      "overlays": [
+        {
+          "name": "glitch_know_plaque",
+          "source_type": "frame_sequence",
+          "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep16-mozilla-firefox-146-bugs\\frames\\frame_%04d.jpg",
+          "start_frame": 599,
+          "x0": 210,
+          "y0": 1232,
+          "x1": 870,
+          "y1": 1420,
+          "feather": 12
+        }
+      ]
+    }
+  ]
+}
