@@ -44,19 +44,20 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\qa_gate1\\frame_0109.png",
       "characters": ["byte", "dev"],
-      "motion_prompt": "Medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk. On the right, Dev speaks clearly to camera with a skeptical raised eyebrow, dark brown eyes unchanged, natural eye blinks, expressive mouth motion, and a measured single-hand gesture introducing the 11-model price check study. On the left, Byte listens attentively with dark brown eyes open and symmetrical, gentle natural blinking, and a subtle attentive nod. Slow gentle broadcast push-in, steady anchor desk framing.",
-      "seed": 1502,
+      "motion_prompt": "Medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk. On the right, Dev wears prominent rectangular amber glasses visible on every frame and speaks clearly to camera with a skeptical raised eyebrow, dark brown eyes unchanged, natural eye blinks, expressive mouth motion, and a measured single-hand gesture introducing the 11-model price check study. On the left, Byte listens attentively with dark brown eyes open and symmetrical, gentle natural blinking, and a subtle attentive nod. Slow gentle broadcast push-in, steady anchor desk framing.",
+      "extra_negative_prompt": "missing glasses, no glasses on male co-host, glasses disappearing, glasses flickering",
+      "seed": 1522,
       "overlays": [
         {
           "name": "glitch_know_plaque",
           "source_type": "frame_sequence",
           "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\frames\\frame_%04d.jpg",
           "start_frame": 74,
-          "x0": 228,
-          "y0": 1236,
-          "x1": 852,
-          "y1": 1404,
-          "feather": 8
+          "x0": 240,
+          "y0": 1238,
+          "x1": 840,
+          "y1": 1388,
+          "feather": 6
         }
       ]
     },
@@ -143,8 +144,9 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\qa_gate1\\frame_0598.png",
       "characters": ["dev"],
-      "motion_prompt": "Solo medium shot behind the curved white-topped anchor desk beneath the upper editorial news monitor. Dev speaks calmly and skeptically to camera with a slight eyebrow raise, dark brown eyes unchanged behind amber glasses, natural blinking, expressive mouth motion, and measured bare-hand gestures noting the caveat that warning three tested models upfront dropped the trick to zero. Keep the upper monitor steady. Slow smooth broadcast push-in.",
-      "seed": 1508,
+      "motion_prompt": "Solo medium shot behind the curved white-topped anchor desk beneath the upper editorial news monitor. Dev wears prominent rectangular amber glasses clearly visible from the very first frame through the last frame, speaking calmly and skeptically to camera with a slight eyebrow raise, dark brown eyes unchanged, natural blinking, expressive mouth motion, and measured bare-hand gestures noting the caveat that warning three tested models upfront dropped the trick to zero. Keep the upper monitor steady. Slow smooth broadcast push-in.",
+      "extra_negative_prompt": "missing glasses, no glasses, glasses disappearing, glasses flickering",
+      "seed": 1528,
       "overlays": [
         {
           "name": "upper_monitor",
@@ -166,19 +168,20 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\frames\\frame_0671.jpg",
       "characters": ["byte", "dev"],
-      "motion_prompt": "Final medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk. On the left, Byte delivers the sharp closing punchline to camera with a confident disapproving expression, dark brown eyes unchanged, natural eye blinks, and a decisive bare-hand gesture. On the right, Dev holds a wry deadpan half-lidded expression with a slight skeptical glance. Slow smooth broadcast push-in, steady anchor desk framing.",
-      "seed": 1509,
+      "motion_prompt": "Final medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk. On the left, Byte delivers the sharp closing punchline to camera with a confident disapproving expression, both dark brown eyes open and symmetrical with synchronized natural blinks, and a decisive bare-hand gesture. On the right, Dev wears prominent rectangular amber glasses clearly visible on every frame and holds a wry deadpan half-lidded expression with a slight skeptical glance. Slow smooth broadcast push-in, steady anchor desk framing.",
+      "extra_negative_prompt": "missing glasses, no glasses on male co-host, glasses disappearing, glasses flickering, asymmetric wink",
+      "seed": 1529,
       "overlays": [
         {
           "name": "glitch_know_plaque",
           "source_type": "frame_sequence",
           "source_path": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\frames\\frame_%04d.jpg",
           "start_frame": 635,
-          "x0": 228,
-          "y0": 1236,
-          "x1": 852,
-          "y1": 1404,
-          "feather": 8
+          "x0": 240,
+          "y0": 1238,
+          "x1": 840,
+          "y1": 1388,
+          "feather": 6
         }
       ]
     }
