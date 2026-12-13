@@ -249,6 +249,9 @@ def compose_project(
         ]
     )
 
+    total_frames = sum(s.n_frames for s in cfg.shots)
+    total_duration = total_frames / cfg.fps
+
     clean_mp4 = out_dir / f"{cfg.project_id}_clean.mp4"
     if cfg.audio.master_wav:
         wav_path = cfg.resolve_path(cfg.audio.master_wav)
@@ -270,12 +273,19 @@ def compose_project(
                 "aac",
                 "-b:a",
                 "192k",
-                "-shortest",
+                "-t",
+                f"{total_duration:.6f}",
                 str(clean_mp4),
             ]
         )
     else:
         run_ffmpeg(["ffmpeg", "-y", "-i", str(video_only), "-c", "copy", str(clean_mp4)])
+
+    clean_frames = probe_frame_count(clean_mp4)
+    if clean_frames != total_frames:
+        raise RuntimeError(
+            f"Final frame count mismatch in {clean_mp4.name}: expected {total_frames}, got {clean_frames}"
+        )
 
     outputs: dict[str, Path] = {"clean": clean_mp4}
     if cfg.audio.captions_file:

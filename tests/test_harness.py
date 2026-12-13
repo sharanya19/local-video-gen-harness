@@ -201,6 +201,23 @@ class TestHarness(unittest.TestCase):
             fake_s2 = shots_dir / "2026_seed1002_shot_02.mp4"
             run_ffmpeg(["ffmpeg", "-y", "-i", str(raw_mp4), "-c", "copy", str(fake_s2)])
 
+            # Mux a slightly shorter WAV (1.99s vs 2.00s video) to verify no B-frame truncation
+            wav_path = tmp_dir / "short_audio.wav"
+            run_ffmpeg(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "anullsrc=r=48000:cl=stereo",
+                    "-t",
+                    "1.99",
+                    str(wav_path),
+                ]
+            )
+            cfg.audio.master_wav = str(wav_path)
+
             mask_map = prepare_graphics_assets(cfg, ingest_out)
             outputs = compose_project(cfg, shots_dir=shots_dir, work_dir=ingest_out, mask_map=mask_map)
             self.assertTrue(outputs["clean"].exists())
@@ -208,12 +225,17 @@ class TestHarness(unittest.TestCase):
             self.assertEqual(probe_frame_count(outputs["clean"]), total_expected)
 
             # Verify adversarial QA contact sheet extraction works end-to-end
-            from harness.qa import run_qa_audit
+            from harness.qa import build_contact_sheets, run_qa_audit
 
-            qa_report = run_qa_audit(cfg_path, outputs["clean"], tmp_dir / "qa_out", samples_per_shot=2)
+            qa_report = run_qa_audit(cfg_path, outputs["clean"], tmp_dir / "qa_out", samples_per_shot=4)
             self.assertEqual(qa_report["expected_frames"], total_expected)
+            self.assertEqual(qa_report["actual_frames"], total_expected)
+            self.assertTrue(qa_report["frame_count_match"])
             self.assertEqual(len(qa_report["sheets"]), 1)
             self.assertTrue(Path(qa_report["sheets"][0]).exists())
+            self.assertEqual(build_contact_sheets([], tmp_dir / "qa_empty"), [])
+            with self.assertRaises(ValueError):
+                build_contact_sheets([], tmp_dir / "qa_empty", shots_per_sheet=0)
 
     def test_ep14_project_config_validates_schema(self) -> None:
         cfg_path = Path(__file__).resolve().parent.parent / "configs" / "ai_ep14_hiring_bias.json"

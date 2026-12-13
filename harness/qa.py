@@ -38,7 +38,7 @@ def extract_shot_keyframes(
     cfg: ProjectConfig,
     video_path: Path,
     out_dir: Path,
-    samples_per_shot: int = 3,
+    samples_per_shot: int = 6,
 ) -> list[tuple[str, list[Path]]]:
     """Extract evenly spaced frames (start/mid/end) for every shot in cfg from video_path."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -97,7 +97,11 @@ def build_contact_sheets(
     thumb_width: int = 360,
     prefix: str = "qa_sheet",
 ) -> list[Path]:
-    """Assemble labeled multi-shot contact sheets (rows = shots, cols = start/mid/end)."""
+    """Assemble labeled multi-shot contact sheets (rows = shots, cols = sampled frames)."""
+    if shots_per_sheet <= 0:
+        raise ValueError("shots_per_sheet must be >= 1")
+    if not shot_frames:
+        return []
     out_dir.mkdir(parents=True, exist_ok=True)
     sheet_paths: list[Path] = []
 
@@ -138,18 +142,24 @@ def run_qa_audit(
     config_path: Path,
     video_path: Path,
     out_dir: Path,
-    samples_per_shot: int = 3,
+    samples_per_shot: int = 6,
     prefix: str = "qa_sheet",
 ) -> dict[str, Any]:
     """Run technical ffprobe audit and generate visual contact sheets for adversarial review."""
     cfg = load_project(config_path)
     meta = probe_video_metadata(video_path)
+    expected_frames = sum(s.n_frames for s in cfg.shots)
+    v_stream = next((s for s in meta.get("streams", []) if s.get("codec_type") == "video"), {})
+    raw_nb = v_stream.get("nb_frames")
+    actual_frames = int(raw_nb) if isinstance(raw_nb, str) and raw_nb.isdigit() else None
     shot_frames = extract_shot_keyframes(cfg, video_path, out_dir / "frames", samples_per_shot=samples_per_shot)
     sheets = build_contact_sheets(shot_frames, out_dir, shots_per_sheet=3, prefix=prefix)
     return {
         "video": str(video_path),
-        "expected_frames": sum(s.n_frames for s in cfg.shots),
-        "expected_duration_sec": round(sum(s.n_frames for s in cfg.shots) / cfg.fps, 3),
+        "expected_frames": expected_frames,
+        "actual_frames": actual_frames,
+        "frame_count_match": actual_frames == expected_frames,
+        "expected_duration_sec": round(expected_frames / cfg.fps, 3),
         "metadata": meta,
         "sheets": [str(s) for s in sheets],
     }
@@ -162,7 +172,7 @@ if __name__ == "__main__":
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--video", required=True, type=Path)
     parser.add_argument("--out-dir", required=True, type=Path)
-    parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument("--samples", type=int, default=6)
     parser.add_argument("--prefix", default="qa_sheet")
     args = parser.parse_args()
 

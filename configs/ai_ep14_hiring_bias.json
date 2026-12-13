@@ -146,8 +146,9 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep14-ai-hiring-bias-audits-flip\\qa_gate1\\frame_0485.png",
       "characters": ["dev"],
-      "motion_prompt": "Steady standing medium close-up on the open studio stage, zero jump cuts. Dev maintains steady eye contact directly with camera, speaking calmly and skeptically with a slight eyebrow raise, natural blinking, expressive mouth motion, and relaxed subtle bare-hand gestures near chest height noting the caveat that testers used newer AI models after old ones retired. Slow gentle push-in.",
-      "seed": 1427
+      "motion_prompt": "Steady standing medium close-up on the open studio stage, zero jump cuts, locked camera framing with only a very slight slow push-in. Dev maintains steady eye contact directly with camera, dark brown eyes unchanged, speaking calmly and skeptically with subtle eyebrow raise, natural blinking, expressive mouth motion, and gentle small bare-hand gestures near chest height noting the caveat that testers used newer AI models after old ones retired. Keep head, hair, and silhouette crisp and solid throughout all frames.",
+      "extra_negative_prompt": "double exposure, ghosting, translucent head, motion smear, duplicate eyebrows, hair smear, green eyes, yellow eyes",
+      "seed": 1467
     },
     {
       "shot_id": "shot_08_predictable_steering",
