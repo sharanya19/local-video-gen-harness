@@ -233,9 +233,102 @@ class TestHarness(unittest.TestCase):
             self.assertTrue(qa_report["frame_count_match"])
             self.assertEqual(len(qa_report["sheets"]), 1)
             self.assertTrue(Path(qa_report["sheets"][0]).exists())
+            self.assertEqual(len(qa_report["face_crop_sheets"]), 1)
+            self.assertTrue(Path(qa_report["face_crop_sheets"][0]).exists())
+            checklist_ids = {item["id"] for item in qa_report["adversarial_checklist"]}
+            self.assertIn("eye_integrity", checklist_ids)
+            self.assertIn("lip_sync", checklist_ids)
+            self.assertEqual(len(qa_report["audio_speech_activity"]), len(cfg.shots))
             self.assertEqual(build_contact_sheets([], tmp_dir / "qa_empty"), [])
             with self.assertRaises(ValueError):
                 build_contact_sheets([], tmp_dir / "qa_empty", shots_per_sheet=0)
+            self.assertTrue((tmp_dir / "qa_out" / "qa_report.json").exists())
+
+    def test_qa_eye_integrity_and_lip_sync_detectors(self) -> None:
+        from harness.qa import (
+            analyze_eye_integrity,
+            analyze_lip_sync,
+            build_face_eye_sheets,
+            detect_face_boxes,
+            parse_ass_dialogue_intervals,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            ass_path = tmp_dir / "captions.ass"
+            ass_path.write_text(
+                "[Events]\n"
+                "Dialogue: 0,0:00:00.50,0:00:01.75,ShortsHook,,0,0,0,,{\\c&H00FFFF&}Hello{\\c} world\n",
+                encoding="utf-8",
+            )
+            intervals = parse_ass_dialogue_intervals(ass_path)
+            self.assertEqual(len(intervals), 1)
+            self.assertEqual(intervals[0][2], "Hello world")
+            self.assertEqual(parse_ass_dialogue_intervals(tmp_dir / "missing.ass"), [])
+
+            # Face detector excludes overlay boxes (e.g. upper monitor)
+            canvas = np.full((400, 300, 3), 220, dtype=np.uint8)
+            canvas[20:120, 40:260] = (225, 190, 165)
+            canvas[180:280, 100:200] = (220, 175, 150)
+            boxes = detect_face_boxes(canvas, n_characters=1, exclude_boxes=[(30, 10, 270, 130)])
+            self.assertEqual(len(boxes), 1)
+            self.assertGreaterEqual(boxes[0][1], 130)
+
+            def make_face(eye_rgb: tuple[int, int, int], wink: bool = False) -> Image.Image:
+                arr = np.full((200, 200, 3), (220, 180, 155), dtype=np.uint8)
+                arr[65:90, 50:80] = (245, 245, 245)
+                arr[70:85, 58:72] = eye_rgb
+                if not wink:
+                    arr[65:90, 120:150] = (245, 245, 245)
+                    arr[70:85, 128:142] = eye_rgb
+                else:
+                    arr[78:82, 120:150] = (60, 40, 30)
+                return Image.fromarray(arr)
+
+            anchor_p = tmp_dir / "anchor.png"
+            f0_p = tmp_dir / "s1_s0_f0002.png"
+            f1_p = tmp_dir / "s1_s1_f0024.png"
+            f2_p = tmp_dir / "s1_s2_f0044.png"
+            make_face((45, 30, 25)).save(anchor_p)
+            make_face((45, 30, 25)).save(f0_p)
+            make_face((30, 140, 240), wink=True).save(f1_p)
+            make_face((45, 30, 25)).save(f2_p)
+
+            cfg = ProjectConfig(
+                project_id="qa-synth",
+                output_dir=tmp_dir / "out",
+                base_dir=tmp_dir,
+                width=200,
+                height=200,
+                fps=24,
+                characters={"host": "Host"},
+                shots=[
+                    ShotConfig(
+                        shot_id="s1",
+                        n_frames=48,
+                        mode="i2v",
+                        anchor_image=str(anchor_p),
+                        characters=["host"],
+                    )
+                ],
+            )
+            shot_frames = [("s1", [f0_p, f1_p, f2_p])]
+            fb = {"s1": [("host", (0, 0, 200, 200))]}
+
+            eye_res = analyze_eye_integrity(cfg, shot_frames, fb)
+            self.assertEqual(eye_res["status"], "warn")
+            self.assertIn("host:eye_asymmetry_drop", eye_res["shots"]["s1"]["flags"])
+            self.assertIn("host:eye_color_drift", eye_res["shots"]["s1"]["flags"])
+
+            rms = np.full(48, 0.15, dtype=np.float32)
+            lip_res = analyze_lip_sync(cfg, shot_frames, fb, audio_rms=rms, ass_intervals=intervals)
+            self.assertEqual(lip_res["lip_sync_mode"], "prompt_only_unaligned")
+            self.assertIn("unaligned_diffusion_lipsync", lip_res["shots"]["s1"]["flags"])
+            self.assertIn("host:frozen_mouth_during_speech", lip_res["shots"]["s1"]["flags"])
+
+            eye_sheets = build_face_eye_sheets(cfg, shot_frames, fb, tmp_dir / "sheets", audio_rms=rms, ass_intervals=intervals)
+            self.assertEqual(len(eye_sheets), 1)
+            self.assertTrue(eye_sheets[0].exists())
 
     def test_ep14_project_config_validates_schema(self) -> None:
         cfg_path = Path(__file__).resolve().parent.parent / "configs" / "ai_ep14_hiring_bias.json"
