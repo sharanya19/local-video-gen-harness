@@ -44,9 +44,9 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\qa_gate1\\frame_0109.png",
       "characters": ["byte", "dev"],
-      "motion_prompt": "Medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk. On the right, Dev wears prominent rectangular amber glasses visible on every frame, with both round dark brown eyes open, symmetrical, and clearly focused on camera (zero squinting, zero eye distortion), speaking clearly with natural open-close mouth movement and a measured single-hand gesture introducing the 11-model price check study. On the left, Byte listens attentively with mouth gently closed, both dark brown eyes open and symmetrical, gentle natural blinking, and a subtle nod. Slow gentle broadcast push-in, steady anchor desk framing.",
-      "extra_negative_prompt": "missing glasses, no glasses on male co-host, glasses disappearing, glasses flickering, squinting eye, asymmetric eyes, distorted eyes behind glasses, closed eye wink, blue eyes",
-      "seed": 1542,
+      "motion_prompt": "Medium two-shot behind the curved white-topped GLITCH & KNOW anchor desk. On the right, Dev faces straight toward camera wearing prominent rectangular amber glasses visible on every frame, with both round dark brown eyes open, symmetrical, and clearly focused on camera (zero squinting, zero blue tint, zero eye distortion), actively talking with clearly opening and closing mouth movement on every phrase and a measured single-hand gesture introducing the 11-model price check study. On the left, Byte listens attentively with mouth gently closed, both dark brown eyes open and symmetrical, gentle natural blinking, and a subtle nod. Slow gentle broadcast push-in, steady anchor desk framing.",
+      "extra_negative_prompt": "missing glasses, no glasses on male co-host, glasses disappearing, glasses flickering, squinting eye, asymmetric eyes, distorted eyes behind glasses, closed eye wink, blue eyes, closed mouth on male co-host, head turned away",
+      "seed": 1562,
       "overlays": [
         {
           "name": "glitch_know_plaque",
@@ -68,8 +68,9 @@
       "mode": "i2v",
       "anchor_image": "C:\\Users\\sharanya\\Desktop\\Nikesh\\episodes\\ai-ep15-ai-search-smuggling\\qa_gate1\\frame_0193.png",
       "characters": ["byte"],
-      "motion_prompt": "Steady medium close-up behind the curved white-topped anchor desk, zero jump cuts, locked camera framing with only a very slight slow push-in. Byte speaks disapprovingly to camera with both dark brown eyes open and symmetrical, natural occasional blinks, subtle head tilt, expressive mouth motion, and crisp bare-hand gestures explaining that instead of checking real rates, AI searched its guessed $250 rate. Keep head, bob hair, and silhouette crisp and solid throughout all frames.",
-      "seed": 1503
+      "motion_prompt": "Steady medium close-up behind the curved white-topped anchor desk, zero jump cuts, locked camera framing with only a very slight slow push-in. Byte actively talks disapprovingly to camera with both round dark brown eyes open and symmetrical, natural occasional blinks, subtle head tilt, clearly opening and closing mouth movement while speaking, and crisp bare-hand gestures explaining that instead of checking real rates, AI searched its guessed $250 rate. Keep head, bob hair, and silhouette crisp and solid throughout all frames.",
+      "extra_negative_prompt": "closed mouth, silent lips, frozen mouth, distorted eyes, asymmetric eyes, squinting, blue eyes",
+      "seed": 1563
     },
     {
       "shot_id": "shot_04_thinking_backfire",
