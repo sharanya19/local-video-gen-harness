@@ -357,6 +357,12 @@ class TestHarness(unittest.TestCase):
         self.assertEqual(validate_project(cfg, check_files=False), [])
         self.assertEqual(sum(s.n_frames for s in cfg.shots), 707)
 
+    def test_ep16_project_config_validates_schema(self) -> None:
+        cfg_path = Path(__file__).resolve().parent.parent / "configs" / "ai_ep16_firefox_146_bugs.json"
+        cfg = load_project(cfg_path)
+        self.assertEqual(validate_project(cfg, check_files=False), [])
+        self.assertEqual(sum(s.n_frames for s in cfg.shots), 666)
+
     def test_cli_plan_command(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as tmp:
